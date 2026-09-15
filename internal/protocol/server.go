@@ -70,8 +70,10 @@ type Subscribed struct {
 	ServerTime    int64             `json:"serverTime"`
 }
 
-// ChannelUser is one roster entry. AwayMessage is server-rendered HTML,
-// like message bodies; AwayMessageRaw is the text the user typed.
+// ChannelUser is one roster entry. AwayMessage is an HTML-escaped plain
+// preview of the away text, not the rendered markup the away event
+// carries (the server keeps roster rows small); render.Text decodes the
+// entities. AwayMessageRaw is the text the user typed.
 type ChannelUser struct {
 	UserID         int    `json:"userID"`
 	Username       string `json:"username"`

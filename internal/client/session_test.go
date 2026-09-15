@@ -621,31 +621,48 @@ func TestChannelBanStops(t *testing.T) {
 	}
 }
 
+// The server's subscribed budget, from ngchat's
+// src/shared/protocol/limits.ts: rows per repeated field, the roster
+// size the server proves its ceiling at, and the clamp on a roster
+// row's away text (UTF-16 code units of the composed raw string).
+const (
+	maxBackfillRows     = 25
+	maxNotificationRows = 25
+	maxRosterRows       = 10_000
+	maxAwayRawLength    = 256
+	maxMessageLength    = 5000
+	renderedEmojiMarkup = `<span class="joypixels joypixels-32-symbols _274e" title=":negative_squared_cross_mark:">❎</span>`
+)
+
 // maxLegalSubscribed builds the largest envelope the read limit is
-// derived from: 25 backfill messages and 100 notifications, each with
-// both text fields at 5000 four-byte runes, and maxRosterRows roster
-// rows each carrying a full-size away message the same two ways (the
-// server caps neither). It must fit under maxFrameBytes.
+// derived from: maxBackfillRows messages and maxNotificationRows
+// notifications, each with maxMessageLength emoji rendered the way the
+// server's formatter expands them (~99 bytes each) plus the raw text,
+// and maxRosterRows roster rows each carrying a max-length away string
+// as the plain preview the server now sends. It must fit under
+// maxFrameBytes, as the server's own budget test asserts.
 func maxLegalSubscribed(t *testing.T) []byte {
 	t.Helper()
-	text := strings.Repeat("\U0001F600", 5000)
-	buffer := make([]json.RawMessage, 0, 25)
-	for i := range 25 {
+	textRaw := strings.Repeat("\u274E", maxMessageLength)
+	text := strings.Repeat(renderedEmojiMarkup, maxMessageLength)
+	awayRaw := strings.Repeat("\u274E", maxAwayRawLength)
+	buffer := make([]json.RawMessage, 0, maxBackfillRows)
+	for i := range maxBackfillRows {
 		raw, _ := json.Marshal(map[string]any{"name": "message", "channelID": 3,
-			"id": i + 1, "message": text, "messageRaw": text, "username": "bob",
+			"id": i + 1, "message": text, "messageRaw": textRaw, "username": "bob",
 			"userID": 7, "serverTime": 1})
 		buffer = append(buffer, raw)
 	}
-	notes := make([]map[string]any, 0, 100)
-	for range 100 {
-		notes = append(notes, map[string]any{"message": text, "messageRaw": text,
+	notes := make([]map[string]any, 0, maxNotificationRows)
+	for range maxNotificationRows {
+		notes = append(notes, map[string]any{"message": text, "messageRaw": textRaw,
 			"messageType": "message", "serverTime": 1, "userID": 7, "username": "bob"})
 	}
 	users := make([]map[string]any, 0, maxRosterRows)
 	for i := range maxRosterRows {
 		users = append(users, map[string]any{"userID": i,
 			"username": "user" + strconv.Itoa(i), "isAway": true,
-			"awayMessage": text, "awayMessageRaw": text,
+			"awayMessage": awayRaw, "awayMessageRaw": awayRaw,
 			"userIcon":    "https://x.newgrounds.com/icon.png",
 			"userPageURL": "https://x.newgrounds.com"})
 	}
@@ -692,12 +709,12 @@ func TestReadLimitFitsLargestEnvelope(t *testing.T) {
 	if sub == nil {
 		t.Fatal("the largest legal envelope never reached the UI")
 	}
-	if len(sub.UserList) != maxRosterRows || len(sub.Notifications) != 100 {
-		t.Errorf("roster %d, notifications %d; want %d and 100",
-			len(sub.UserList), len(sub.Notifications), maxRosterRows)
+	if len(sub.UserList) != maxRosterRows || len(sub.Notifications) != maxNotificationRows {
+		t.Errorf("roster %d, notifications %d; want %d and %d",
+			len(sub.UserList), len(sub.Notifications), maxRosterRows, maxNotificationRows)
 	}
-	if got := len(msgIDs(events)); got != 25 {
-		t.Errorf("replayed %d backfill messages, want 25", got)
+	if got := len(msgIDs(events)); got != maxBackfillRows {
+		t.Errorf("replayed %d backfill messages, want %d", got, maxBackfillRows)
 	}
 	if fs.attempts.Load() != 1 {
 		t.Errorf("connections = %d, want 1", fs.attempts.Load())
