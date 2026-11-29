@@ -17,6 +17,12 @@
       "matchManagers": ["gomod"]
     },
     {
+      "description": "The go directive is CI's toolchain pin, not just a source-compatibility floor: setup-go and govulncheck build releases with exactly this version, so a stale patch ships stdlib vulnerabilities. Renovate reads it as a caret range and never proposes a bump unless rangeStrategy is bump.",
+      "matchManagers": ["gomod"],
+      "matchDepTypes": ["golang"],
+      "rangeStrategy": "bump"
+    },
+    {
       "description": "Indirect requirements are go mod tidy's to move, and the rule above would otherwise re-enable them over the gomod manager's own default.",
       "enabled": false,
       "matchDepTypes": ["indirect"],
