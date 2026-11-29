@@ -103,11 +103,20 @@ func main() {
 	}); err != nil {
 		exitLogin(ctx, err)
 	}
-	if err := runChat(ctx, chatOptions{
+	logPath, err := runChat(ctx, chatOptions{
 		env: env, site: site,
 		quiet: *quiet, debug: *debug, theme: look, splash: opening,
-	}); err != nil {
-		fatal(err)
+	})
+	if err != nil {
+		report(err)
+	}
+	// After the error, so the path is the last line on the terminal on
+	// every exit, where a user filing a report will look for it.
+	if logPath != "" {
+		fmt.Fprintln(os.Stderr, "ngchat: debug log written to", logPath)
+	}
+	if err != nil {
+		os.Exit(1)
 	}
 }
 
@@ -215,23 +224,23 @@ func pickTheme(name string) (theme.Theme, error) {
 
 // runChat runs the client and the TUI until one of them ends. It returns
 // the error for main to report rather than exiting itself, so the debug
-// log is closed and its path printed on every exit, including the
-// signed-out one a user is most likely to report.
-func runChat(ctx context.Context, opts chatOptions) error {
+// log is closed on every exit, including the signed-out one a user is
+// most likely to report. logPath is the debug log it wrote, empty when
+// none was opened; main prints it once the alt screen is gone and any
+// error is on the terminal.
+func runChat(ctx context.Context, opts chatOptions) (logPath string, err error) {
 	var logger *slog.Logger
 	if opts.debug {
 		path, err := debugLogPath()
 		if err != nil {
-			return err
+			return "", err
 		}
 		f, err := openDebugLog(path)
 		if err != nil {
-			return err
+			return "", err
 		}
 		defer f.Close()
-		// Printed after the alt screen is gone so it is the last line on
-		// the terminal, where the user will look for it.
-		defer fmt.Fprintln(os.Stderr, "ngchat: debug log written to", path)
+		logPath = path
 		logger = slog.New(slog.NewTextHandler(f,
 			&slog.HandlerOptions{Level: slog.LevelDebug}))
 		logger.Info("ngchat start", "version", version, "ws", opts.env.WSURL)
@@ -246,17 +255,17 @@ func runChat(ctx context.Context, opts chatOptions) error {
 		tea.WithContext(ctx))
 	final, err := prog.Run()
 	if err != nil && ctx.Err() == nil {
-		return err
+		return logPath, err
 	}
 	if m, ok := final.(ui.Model); ok {
 		if m.SignedOut() {
-			return errors.New(signedOutHint)
+			return logPath, errors.New(signedOutHint)
 		}
 		if notice := m.Denied(); notice != "" {
-			return errors.New(notice)
+			return logPath, errors.New(notice)
 		}
 	}
-	return nil
+	return logPath, nil
 }
 
 // debugLogPath is the fixed location of the -debug log: the platform's
@@ -438,11 +447,15 @@ in once per site.
 		theme.Default().Name)
 }
 
-// fatal prints an error and exits non-zero.
-// fatal prints the error and exits 1. The entry-gate notice carries
+// fatal reports the error and exits 1.
+func fatal(err error) {
+	report(err)
+	os.Exit(1)
+}
+
+// report prints the error to stderr. The entry-gate notice carries
 // styling from the renderer, which Lip Gloss v2 no longer downsamples
 // at render time, so the writer does it for the terminal at hand.
-func fatal(err error) {
+func report(err error) {
 	_, _ = lipgloss.Fprintln(os.Stderr, "ngchat:", err)
-	os.Exit(1)
 }
