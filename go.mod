@@ -1,6 +1,6 @@
 module github.com/newgrounds-inc/ngchat-cli
 
-go 1.26.8
+go 1.27.4
 
 require (
 	charm.land/bubbles/v2 v2.2.1
