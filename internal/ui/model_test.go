@@ -431,6 +431,33 @@ func TestSpoilerToggle(t *testing.T) {
 	}
 }
 
+// TestArrowsScrollByLine: up and down move the transcript one line,
+// which is also what the mouse wheel sends in the alternate screen
+// (terminals translate it to arrow keys when the app does not capture
+// the mouse). Down at the bottom resumes following.
+func TestArrowsScrollByLine(t *testing.T) {
+	m, _ := completionModel()
+	m = sized(m, 80, 24)
+	for i := 0; i < 60; i++ {
+		m.pushEvent(fmt.Sprint(i), 0)
+	}
+	bottom := m.tr.YOffset()
+	m = press(m, tea.KeyPressMsg{Code: tea.KeyUp})
+	m = press(m, tea.KeyPressMsg{Code: tea.KeyUp})
+	if got := m.tr.YOffset(); got != bottom-2 || m.tr.Following() {
+		t.Fatalf("after two ups offset = %d (following %v), want %d",
+			got, m.tr.Following(), bottom-2)
+	}
+	m = press(m, tea.KeyPressMsg{Code: tea.KeyDown})
+	m = press(m, tea.KeyPressMsg{Code: tea.KeyDown})
+	if !m.tr.Following() {
+		t.Error("scrolling back down to the bottom did not resume following")
+	}
+	if m.input.Value() != "" {
+		t.Errorf("arrows changed the draft: %q", m.input.Value())
+	}
+}
+
 // TestTypingResumesFollowing: typing into the composer while scrolled
 // up jumps to the bottom, as does sending; moving the cursor alone
 // does not, and the transcript rows themselves never do.

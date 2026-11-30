@@ -318,6 +318,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "pgdown":
 			m.tr.PageDown()
 			return m, nil
+		case "up":
+			// Also the mouse wheel: in the alternate screen, terminals
+			// send arrows for it unless the app captures the mouse,
+			// and capturing it would cost text selection and cmd+click
+			// on links. An open completion list took the arrows above.
+			m.tr.LineUp(1)
+			return m, nil
+		case "down":
+			m.tr.LineDown(1)
+			return m, nil
 		case "end":
 			// The jump the "more messages below" banner advertises.
 			// At the bottom already there is nothing to jump to, so the

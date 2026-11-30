@@ -151,6 +151,10 @@ screen or a reconnect loop.
 - [ ] A DM to you shows the `[DM]` prefix and rings the bell.
 - [ ] Typing indicator: the other client typing shows `name typing…`
       in the status bar and clears.
+- [ ] The mouse wheel and `↑`/`↓` scroll the transcript a line at a
+      time; text selection and cmd+click on links still work (the app
+      never captures the mouse). With the completion list open, the
+      arrows move the highlight instead.
 - [ ] `pgup`/`pgdn` scroll the transcript; new messages while scrolled
       up do not yank the view.
 - [ ] Scrolled up, the help row reads `↓ more messages below · end to

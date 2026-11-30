@@ -10,8 +10,13 @@ The transcript is `internal/transcript` (`transcript.md`): the model
 classifies wire messages into rows (`pushMessage`, `pushEvent`,
 `pushError`, `pushWho`) and forwards the keys that read it. It never
 touches the viewport: `ctrl+s`/`ctrl+t` set options, `pgup`/`pgdown`
-page, and `end`, typing a character, or sending call `Follow`, as on
-the web. The transcript's `Resize` takes the height `viewportHeight`
+page, `up`/`down` move a line, and `end`, typing a character, or
+sending call `Follow`, as on the web. The mouse wheel arrives as
+`up`/`down`: in the alternate screen a terminal translates it to
+arrows unless the app turns on mouse reporting, which the UI never
+does, because that would take text selection and cmd+click on OSC 8
+links away from the terminal. An open completion list takes the
+arrows first. The transcript's `Resize` takes the height `viewportHeight`
 computes from the chrome and the open completion list.
 
 The web's "more messages below" control is the help row while the

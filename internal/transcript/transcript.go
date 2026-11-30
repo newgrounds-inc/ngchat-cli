@@ -216,6 +216,16 @@ func (t *Transcript) PageUp() { t.vp.PageUp() }
 // PageDown scrolls forward one screen.
 func (t *Transcript) PageDown() { t.vp.PageDown() }
 
+// LineUp scrolls back n lines; the reader stops following.
+func (t *Transcript) LineUp(n int) { t.vp.ScrollUp(n) }
+
+// LineDown scrolls forward n lines, clamped at the bottom.
+func (t *Transcript) LineDown(n int) { t.vp.ScrollDown(n) }
+
+// YOffset is the index of the top visible screen line. The UI tests
+// read it to check line scrolling.
+func (t Transcript) YOffset() int { return t.vp.YOffset() }
+
 // Follow jumps to the newest row and keeps the reader there.
 func (t *Transcript) Follow() { t.vp.GotoBottom() }
 
