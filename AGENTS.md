@@ -11,6 +11,7 @@ go build ./cmd/ngchat            # build the binary
 go vet ./...                     # vet everything
 go test ./...                    # unit tests (no network, no keyring)
 go test -run TestDecodeTolerance ./internal/protocol   # a single test
+go test -tags e2e ./e2e          # the binary in a pty against loopback fakes
 go test -cover ./internal/...    # coverage per package
 goreleaser release --snapshot --clean     # local cross-platform build check
 NGCHAT_UPSTREAM=~/dev/ngchat go generate ./internal/complete   # regen embedded lists
@@ -55,6 +56,11 @@ changing that package.
 - `internal/run` — the one "prepare a run" step both binaries call:
   environment, site, credential source, chat-URL check,
   `client.Config`. `docs/internals/run.md`.
+
+Outside the layers, `e2e/` (build tag `e2e`) runs the built binary in
+a pseudo-terminal against a fake site and chat server and reads the
+screen back through an emulator (ADR 0009). Touching exit paths, the
+debug log, reconnects or terminal modes: `docs/internals/e2e.md`.
 
 The protocol, the slash-command table, the emote list and the emoji
 catalog all drift from the private `ngchat` repo by hand or by
