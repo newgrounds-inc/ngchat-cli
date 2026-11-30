@@ -196,13 +196,13 @@ screen or a reconnect loop.
       online, then the chat screen replaces it with no residue. Any key
       skips it. `ngchat -no-splash` and `NGCHAT_NO_SPLASH=1` go straight
       to chat. A window narrower than 40 columns shows no splash.
-- [ ] Colors match the site: orange status bar with dark text, soft
+- [x] Colors match the site: orange status bar with dark text, soft
       gold names, copper `@mods`, your own name blue, gold-on-dark
       mention highlight, red `[DM]`. `NGCHAT_THEME=classic` turns names
       NG gold and the bar the legacy orange; `NGCHAT_THEME=nope` exits
       at once naming the valid themes.
       macOS/arm64, Ghostty: default theme matches, and `nope` exits 1
-      naming `classic, ngchat`. `classic` not yet checked.
+      naming `classic, ngchat`. `classic` checked on rc.10.
 
 ## 5. Roster and mentions (once, two clients)
 
@@ -276,8 +276,9 @@ no runner, so run the e2e suite there by hand.
       `newgrounds_session`: every value is redacted. Heartbeats are
       absent.
 - [x] Exit status: 0 on `ctrl+c`, non-zero on denied and signed out.
-- [ ] The terminal bell actually sounds (or flashes, per terminal
+- [x] The terminal bell actually sounds (or flashes, per terminal
       setting) on this platform.
+      macOS/arm64, `v1.0.0-rc.10`, 2026-11-29: the bell rings.
 
 ## 8. Terminal matrix
 
