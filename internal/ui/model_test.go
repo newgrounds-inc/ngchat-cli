@@ -820,6 +820,27 @@ func typeText(m Model, s string) Model {
 	return m
 }
 
+// TestPasteInsertsIntoInput covers bracketed paste: Bubble Tea v2
+// delivers it as one tea.PasteMsg, not keypresses, and it was once
+// dropped on the floor. A multi-line paste collapses to one line and
+// sends nothing until enter.
+func TestPasteInsertsIntoInput(t *testing.T) {
+	m, conn := completionModel()
+	m = typeText(m, "a ")
+	next, _ := m.Update(tea.PasteMsg{Content: "hi 👋 日本語\nsecond"})
+	m = next.(Model)
+
+	if got, want := m.input.Value(), "a hi 👋 日本語 second"; got != want {
+		t.Errorf("input = %q, want %q", got, want)
+	}
+	if len(conn.sent) != 0 {
+		t.Errorf("a paste sent %q; only enter sends", conn.sent)
+	}
+	if conn.typingNotices == 0 {
+		t.Error("a paste should announce typing like a keypress does")
+	}
+}
+
 func keyTab(m Model) Model { return press(m, tea.KeyPressMsg{Code: tea.KeyTab}) }
 func keyShiftTab(m Model) Model {
 	return press(m, tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})

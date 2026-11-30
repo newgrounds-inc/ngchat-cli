@@ -246,3 +246,21 @@ func TestResizeReflows(t *testing.T) {
 	}
 	quit(t, tm)
 }
+
+// TestBracketedPaste sends a paste the way a terminal does, wrapped in
+// the bracketed-paste markers. It must land in the draft as one line,
+// newline collapsed, and send only on enter: a paste once vanished
+// because the UI forwarded keypresses alone.
+func TestBracketedPaste(t *testing.T) {
+	t.Parallel()
+	_, tm, c := joinedRoom(t, opts{cols: 100, rows: 30})
+
+	tm.send("\x1b[200~pasted 日本語\nsecondline\x1b[201~")
+	tm.waitFor("pasted 日本語 secondline", 5*time.Second)
+	tm.send(keyEnter)
+	m := c.expect("message", 10*time.Second)
+	if got, want := m["message"], "pasted 日本語 secondline"; got != want {
+		t.Errorf("sent %q, want %q", got, want)
+	}
+	quit(t, tm)
+}

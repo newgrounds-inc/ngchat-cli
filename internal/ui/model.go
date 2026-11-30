@@ -352,20 +352,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.recompute()
 			return m, nil
 		}
-		var cmd tea.Cmd
-		before := m.input.Value()
-		m.input, cmd = m.input.Update(msg)
-		if m.input.Value() != before {
-			// Typing while scrolled up means the reader is done
-			// reading back; jump to where the conversation is. Cursor
-			// moves alone do not count.
-			m.tr.Follow()
+		return m, m.edit(msg)
+
+	case tea.PasteMsg:
+		// Bracketed paste arrives as one message, not keypresses. The
+		// textinput collapses its newlines to spaces, so a multi-line
+		// paste stays one draft and never sends on its own. Unlike a
+		// key, a paste during the splash is kept: it is content.
+		if m.splash != nil {
+			m.endSplash()
 		}
-		if m.conn != nil && m.input.Value() != "" {
-			m.conn.SendTyping()
-		}
-		m.recompute()
-		return m, cmd
+		return m, m.edit(msg)
 
 	case tickMsg:
 		for name, t := range m.typing {
@@ -418,6 +415,26 @@ func (m Model) splashOver() bool {
 func (m *Model) endSplash() {
 	m.splash = nil
 	m.tr.Follow()
+}
+
+// edit hands a keypress or paste to the textinput and does what any
+// change to the draft implies: follow the conversation, announce
+// typing, and recompute the completion list.
+func (m *Model) edit(msg tea.Msg) tea.Cmd {
+	var cmd tea.Cmd
+	before := m.input.Value()
+	m.input, cmd = m.input.Update(msg)
+	if m.input.Value() != before {
+		// Typing while scrolled up means the reader is done reading
+		// back; jump to where the conversation is. Cursor moves alone
+		// do not count.
+		m.tr.Follow()
+	}
+	if m.conn != nil && m.input.Value() != "" {
+		m.conn.SendTyping()
+	}
+	m.recompute()
+	return cmd
 }
 
 // SignedOut reports whether the client stopped because the site refused
