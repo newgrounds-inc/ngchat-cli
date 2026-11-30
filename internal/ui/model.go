@@ -372,6 +372,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.splash != nil {
 			m.endSplash()
 		}
+		// The textinput would cut an oversized paste to fit CharLimit
+		// without a word, leaving a draft the user did not write, so
+		// refuse it as the completion path does. The raw rune count is
+		// an upper bound on what the sanitizer would insert.
+		if l := m.input.CharLimit; l > 0 && utf8.RuneCountInString(
+			m.input.Value())+utf8.RuneCountInString(msg.Content) > l {
+			m.pushError(fmt.Sprintf(
+				"paste would exceed the %d-character limit", l))
+			return m, nil
+		}
 		return m, m.edit(msg)
 
 	case tickMsg:

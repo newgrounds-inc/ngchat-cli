@@ -868,6 +868,31 @@ func TestPasteInsertsIntoInput(t *testing.T) {
 	}
 }
 
+// TestPasteOverLimitRefused: a paste that would not fit under the
+// message limit is refused with an error row, never cut short into a
+// draft the user did not write.
+func TestPasteOverLimitRefused(t *testing.T) {
+	m, _ := completionModel()
+	m = typeText(m, "ab")
+	paste := strings.Repeat("x", maxMessageLength-3) + "TAIL"
+	next, _ := m.Update(tea.PasteMsg{Content: paste})
+	m = next.(Model)
+
+	if got := m.input.Value(); got != "ab" {
+		t.Errorf("draft = %d runes, want the untouched %q", len(got), "ab")
+	}
+	r := rows(m)
+	if len(r) == 0 || !strings.Contains(r[len(r)-1].Text, "character limit") {
+		t.Errorf("no limit error row; rows = %+v", r)
+	}
+
+	next, _ = m.Update(tea.PasteMsg{Content: strings.Repeat("y", maxMessageLength-2)})
+	if got := next.(Model).input.Value(); len(got) != maxMessageLength {
+		t.Errorf("a paste that exactly fits left %d runes, want %d",
+			len(got), maxMessageLength)
+	}
+}
+
 func keyTab(m Model) Model { return press(m, tea.KeyPressMsg{Code: tea.KeyTab}) }
 func keyShiftTab(m Model) Model {
 	return press(m, tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
