@@ -12,12 +12,13 @@ classifies wire messages into rows (`pushMessage`, `pushEvent`,
 touches the viewport: `ctrl+s`/`ctrl+t` set options, `pgup`/`pgdown`
 page, `up`/`down` move a line, and `end`, typing a character, or
 sending call `Follow`, as on the web. The mouse wheel arrives as
-`up`/`down`: in the alternate screen a terminal translates it to
-arrows unless the app turns on mouse reporting, which the UI never
-does, because that would take text selection and cmd+click on OSC 8
-links away from the terminal. An open completion list takes the
-arrows first. The transcript's `Resize` takes the height `viewportHeight`
-computes from the chrome and the open completion list.
+`up`/`down` only where the terminal's alternate scroll mode (DECSET
+1007) is on: Ghostty's default, xterm's not, and nothing here requests
+it. The UI never turns on mouse reporting instead, because that would
+take text selection and cmd+click on OSC 8 links away from the
+terminal. An open completion list takes the arrows first. The
+transcript's `Resize` takes the height `viewportHeight` computes from
+the chrome and the open completion list.
 
 The web's "more messages below" control is the help row while the
 reader is not following (`helpLine`), rather than a row of its own or

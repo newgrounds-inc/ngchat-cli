@@ -95,8 +95,9 @@ the host is loopback, and the chat host must be on the site's domain.
 ## In the terminal
 
 - **Keys.** `ctrl+s` reveals spoilers, `ctrl+t` toggles timestamps,
-  `pgup`/`pgdn` scrolls a page and `↑`/`↓` (or the mouse wheel) a
-  line, `end` jumps back to the newest message,
+  `pgup`/`pgdn` scrolls a page and `↑`/`↓` a line (so does the mouse
+  wheel, in terminals that send it as arrows in full-screen apps, such
+  as Ghostty), `end` jumps back to the newest message,
   `ctrl+c` quits. Scrolled up while chat carries on? The help row
   turns into a "more messages below" banner; typing or sending
   follows again.

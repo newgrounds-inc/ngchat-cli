@@ -133,9 +133,9 @@ screen or a reconnect loop.
 - [ ] A very long message wraps inside the viewport; no horizontal
       scroll, no status bar pushed off the bottom.
 - [ ] Emoji and CJK in a message: widths correct, no misaligned rows.
-      Blocked on macOS/arm64, `v1.0.0-rc.9`: paste inserts nothing in
-      Ghostty or Terminal.app. `Update` hands the textinput only
-      `tea.KeyPressMsg`, so a `tea.PasteMsg` is dropped.
+      On `v1.0.0-rc.9` paste inserted nothing (the UI dropped
+      `tea.PasteMsg`), which blocked this row on macOS; fixed after rc.9
+      and pinned by e2e `TestBracketedPaste`. Rerun on the next build.
 - [x] Send `:wave_tone2:`: one skin-toned hand. Hand plus a color
       swatch means the terminal does not shape modifiers (VS Code's
       terminal does this; `printf` of the bytes shows the same), not a
