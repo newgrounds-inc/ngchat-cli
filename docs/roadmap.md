@@ -33,6 +33,11 @@ the intent.
   this client decodes neither.
 - User list as a side pane once the UI gets a real pass.
 - Homebrew tap once Releases are steady.
+- **Sign and notarize the macOS binaries** (Developer ID). Today
+  Gatekeeper refuses a browser-downloaded binary until the user runs
+  `xattr -d com.apple.quarantine`; found on the macOS pass for
+  `v1.0.0-rc.9`. Needs an Apple Developer account and the signing
+  identity in the release workflow.
 
 ## Deepening candidates
 

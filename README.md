@@ -31,6 +31,17 @@ release as the archives and is not signed. Builds are reproducible
 (`-trimpath`, fixed timestamps), so the way to verify an archive is to
 build the tagged commit yourself and compare.
 
+On macOS the release binary is not signed or notarized yet, so
+Gatekeeper refuses one downloaded through a browser ("Apple could not
+verify “ngchat” is free of malware…"), from Finder and from a shell
+alike. Clear the quarantine flag once, in the extracted folder:
+
+```sh
+xattr -d com.apple.quarantine ngchat
+```
+
+`go install` builds locally and needs none of this.
+
 The Linux and macOS tests gate every release. Windows builds are
 best-effort: they are published and CI runs the tests there, but nobody
 exercises the TUI on Windows regularly, so use Windows Terminal and
