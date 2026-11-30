@@ -38,6 +38,12 @@ the intent.
   `xattr -d com.apple.quarantine`; found on the macOS pass for
   `v1.0.0-rc.9`. Needs an Apple Developer account and the signing
   identity in the release workflow.
+- **Authenticode-sign the Windows binaries.** Today SmartScreen
+  blocks a browser-downloaded `ngchat.exe` opened from Explorer
+  ("prevented an unrecognized app from starting") until the user picks
+  Run anyway; found on the Windows/arm64 pass for `v1.0.0-rc.10`.
+  Needs a code-signing certificate and a signing step in the release
+  workflow.
 
 ## Deepening candidates
 

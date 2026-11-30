@@ -40,6 +40,16 @@ alike. Clear the quarantine flag once, in the extracted folder:
 xattr -d com.apple.quarantine ngchat
 ```
 
+On Windows the binary is not Authenticode-signed either. Opening a
+browser-downloaded `ngchat.exe` from Explorer brings up SmartScreen's
+"Windows protected your PC … prevented an unrecognized app from
+starting"; choose **More info**, then **Run anyway**. Running it from
+Windows Terminal is not blocked. To clear the download mark instead:
+
+```powershell
+Unblock-File .\ngchat.exe
+```
+
 `go install` builds locally and needs none of this.
 
 The Linux and macOS tests gate every release. Windows builds are
