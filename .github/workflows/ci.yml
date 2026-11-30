@@ -39,16 +39,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        include:
+          - os: ubuntu-latest
+            race: -race
+          - os: macos-latest
+            race: -race
+          - os: windows-latest
+            race: -race
+          # The race detector does not support windows/arm64.
+          - os: windows-11-arm
+            race: ""
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.os == 'windows-latest' }}
+    # Best-effort on Windows, as in the test job.
+    continue-on-error: ${{ startsWith(matrix.os, 'windows') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - run: go vet -tags e2e ./e2e
-      - run: go test -tags e2e -race ./e2e
+      - run: go test -tags e2e ${{ matrix.race }} ./e2e
 
   # Known-vulnerable standard library or module code fails the build:
   # the toolchain go.mod selects is what every release binary ships.
