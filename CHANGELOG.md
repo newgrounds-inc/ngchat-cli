@@ -24,6 +24,10 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - OSC 8 hyperlinks for links and mentions; a labelled link shows only
   its label, as on the web.
 - `ctrl+t` toggles server timestamps, shown in the local zone.
+- `↑`/`↓` scroll the transcript a line at a time, and so does the mouse
+  wheel in terminals that send it as arrows in full-screen apps (such
+  as Ghostty). The mouse is never captured, so text selection and
+  cmd+click on links keep working.
 - While scrolled up, the help row becomes a `more messages below`
   banner and `end` jumps back; typing or sending a message jumps back
   too, as on the web.
@@ -125,6 +129,12 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A terminal that shrinks while the reader is at the bottom keeps them
   there instead of leaving them scrolled up under the `more messages
   below` banner.
+- Pasting into the input works; a paste (or an emoji picker that
+  inserts by pasting) used to put nothing in the draft. A multi-line
+  paste becomes one line, and one that would exceed the 5000-character
+  message limit is refused with an error rather than cut short.
+- A rank change mid-session updates a command list already open,
+  instead of waiting for the next keystroke.
 
 ## [0.1.0] - 2026-08-13
 
