@@ -342,6 +342,15 @@ One row per terminal you have. Note bell, OSC 8, colors, and `ctrl+s`
 - [ ] Unicode and emoji width (Windows Terminal handles it; conhost
       may not).
 
+Windows/arm64 (Parallels), `v1.0.0-rc.10`, 2026-11-29, Windows
+Terminal with PowerShell: every row above passes, and §1 passes
+(`Get-FileHash` matches, `-version`, login, second run, `logout`).
+The binary's PE header is ARM64 (`0xAA64`), so it runs natively.
+SmartScreen blocks it when opened from Explorer with the download mark
+("Microsoft Defender SmartScreen prevented an unrecognized app from
+starting"); the README says how to get past it, and signing is on the
+roadmap. Still to run: the amd64 VM, and cmd.exe and conhost (§8).
+
 ## 10. Release rehearsal (once, after the repo is public)
 
 - [ ] CI is green on `main` for all three OSes (Windows may be yellow),
