@@ -77,6 +77,8 @@ catalog all drift from the private `ngchat` repo by hand or by
   not "refresh", "scrollback", "history").
 - `docs/roadmap.md` lists what is out of scope and planned;
   `docs/manual-test-plan.md` is the hands-on pass per platform.
+- Commit straight to `main`; do not open a branch or pull request
+  unless asked. CI runs on every push to `main`.
 - Secrets never touch stdout or logs; `cmd/smoke` prints summaries
   only.
 - Tests are table-driven and hermetic: no network (use `httptest`), and
