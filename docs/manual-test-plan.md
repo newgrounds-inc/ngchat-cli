@@ -310,6 +310,10 @@ One row per terminal you have. Note bell, OSC 8, colors, and `ctrl+s`
 - [ ] Windows: Windows Terminal with PowerShell and with cmd.exe;
       legacy conhost (expect degraded colors, note what breaks); inside
       WSL as a Linux binary for comparison.
+      Windows/arm64 and amd64, `v1.0.0-rc.10`: Windows Terminal
+      (PowerShell, cmd.exe) and conhost all work. In cmd.exe set the
+      dev-stack vars as `set "NAME=value"` (quotes around the pair).
+      Not yet run: WSL, and OSC 8 links.
 - [x] `NO_COLOR=1`: still readable, no raw escape codes on screen; the
       status bar and mention highlight are still reverse-video bars,
       and the splash still sweeps in monochrome. Automated: e2e
@@ -332,24 +336,28 @@ One row per terminal you have. Note bell, OSC 8, colors, and `ctrl+s`
 
 ## 9. Windows specifics (both VMs)
 
-- [ ] arm64 build runs natively on the arm64 VM (not under emulation);
+- [x] arm64 build runs natively on the arm64 VM (not under emulation);
       amd64 build on the amd64 VM.
-- [ ] Windows Defender SmartScreen or antivirus does not quarantine the
+- [x] Windows Defender SmartScreen or antivirus does not quarantine the
       binary; if it does, note the wording for the README.
-- [ ] Credential Manager entry appears and `logout` removes it.
-- [ ] `ctrl+c` exits cleanly; the console is usable afterwards.
-- [ ] Window resize and maximize reflow correctly.
-- [ ] Unicode and emoji width (Windows Terminal handles it; conhost
+- [x] Credential Manager entry appears and `logout` removes it.
+- [x] `ctrl+c` exits cleanly; the console is usable afterwards.
+- [x] Window resize and maximize reflow correctly.
+- [x] Unicode and emoji width (Windows Terminal handles it; conhost
       may not).
 
-Windows/arm64 (Parallels), `v1.0.0-rc.10`, 2026-11-29, Windows
-Terminal with PowerShell: every row above passes, and §1 passes
-(`Get-FileHash` matches, `-version`, login, second run, `logout`).
-The binary's PE header is ARM64 (`0xAA64`), so it runs natively.
-SmartScreen blocks it when opened from Explorer with the download mark
-("Microsoft Defender SmartScreen prevented an unrecognized app from
-starting"); the README says how to get past it, and signing is on the
-roadmap. Still to run: the amd64 VM, and cmd.exe and conhost (§8).
+Both VMs, `v1.0.0-rc.10`, 2026-11-29: Windows/arm64 (Parallels) and
+Windows/amd64 (QEMU/KVM). Every row above passes in Windows Terminal,
+with PowerShell and with cmd.exe, and in legacy conhost; §1 passes on
+both (`Get-FileHash` matches, `-version`, login, second run,
+`logout`). The arm64 binary's PE header is ARM64 (`0xAA64`), so it
+runs natively. SmartScreen blocks the binary when opened from Explorer
+with the download mark ("Microsoft Defender SmartScreen prevented an
+unrecognized app from starting") but does not quarantine it; the
+README says how to get past it, and signing is on the roadmap.
+Running from a terminal is not blocked. The keyring-tagged test
+cannot run over SSH (Credential Manager refuses a network logon: "A
+specified logon session does not exist"), so run it at the desktop.
 
 ## 10. Release rehearsal (once, after the repo is public)
 
