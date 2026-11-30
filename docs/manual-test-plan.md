@@ -255,8 +255,11 @@ screen or a reconnect loop.
       sent meanwhile: the gap row `— reconnected, older messages
       missing —` appears exactly once. Automated: e2e
       `TestGapRowOnceForMissedMessages`.
-- [ ] Laptop sleep and wake (lid closed 5 minutes): reconnects on its
+- [x] Laptop sleep and wake (lid closed 5 minutes): reconnects on its
       own, no stuck `connecting…`.
+      macOS/arm64, `v1.0.0-rc.10`, 2026-11-29: after about 5 minutes
+      asleep, the read deadline fired on wake, the client reconnected
+      after 1s and was subscribed again 2s later (`-debug` log).
 - [x] Kill the dev chat server (or the WebSocket via the proxy): the
       client backs off and recovers when it returns. Automated: e2e
       `TestOutageBacksOffAndRecovers`.
