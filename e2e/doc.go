@@ -15,5 +15,6 @@
 //
 // They are hermetic like the rest of the suite: loopback only, the
 // credential comes from NGCHAT_NG_COOKIE so no keyring is touched, and
-// HOME, XDG_STATE_HOME and APPDATA point into a per-test directory.
+// HOME, XDG_CONFIG_HOME and APPDATA point into a per-test directory.
+// XDG_STATE_HOME is cleared, so the debug log lands under that HOME.
 package e2e
