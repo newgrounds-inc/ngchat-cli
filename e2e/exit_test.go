@@ -53,6 +53,9 @@ func TestExitPaths(t *testing.T) {
 				// Long enough for a heartbeat (every 5s), which the log
 				// must leave out.
 				time.Sleep(6 * time.Second)
+				if w.chat.pings.Load() == 0 {
+					t.Error("no heartbeat crossed the socket; the log check below proves nothing")
+				}
 				tm.send(keyCtrlC)
 			},
 		},
@@ -148,7 +151,9 @@ func checkDebugLog(t *testing.T, path string) {
 		}
 		t.Errorf("debug log carries a secret: %s", line)
 	}
-	for _, hb := range []string{`"name":"ping"`, `"name":"pong"`} {
+	// The text handler writes the frame name as its own attribute; the
+	// frame JSON itself is quoted with escaped inner quotes.
+	for _, hb := range []string{" name=ping", " name=pong"} {
 		if bytes.Contains(data, []byte(hb)) {
 			t.Errorf("debug log carries a heartbeat frame (%s)", hb)
 		}

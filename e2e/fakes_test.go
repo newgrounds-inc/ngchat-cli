@@ -94,6 +94,9 @@ type chatServer struct {
 	conns chan *chatConn
 
 	attempts atomic.Int32
+	// pings counts heartbeats answered across every connection, so a
+	// test can prove one crossed the socket before checking the log.
+	pings atomic.Int32
 	// down refuses every upgrade with a 503, standing in for a chat
 	// server that is gone; the client's backoff is what a test watches.
 	down atomic.Bool
@@ -138,6 +141,7 @@ type chatConn struct {
 	frames  chan frame
 	ctx     context.Context
 	cancel  context.CancelFunc
+	pings   *atomic.Int32
 }
 
 func (cs *chatServer) handle(w http.ResponseWriter, r *http.Request) {
@@ -155,7 +159,7 @@ func (cs *chatServer) handle(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	c := &chatConn{t: cs.t, attempt: int(cs.attempts.Add(1)), ws: ws,
-		frames: make(chan frame, 64), ctx: ctx, cancel: cancel}
+		frames: make(chan frame, 64), ctx: ctx, cancel: cancel, pings: &cs.pings}
 	go c.read()
 
 	if m := c.next(10 * time.Second); m["name"] != "authenticate" {
@@ -217,6 +221,7 @@ func (c *chatConn) read() {
 			continue
 		}
 		if m["name"] == "ping" {
+			c.pings.Add(1)
 			c.send(frame{"name": "pong", "data": m["data"], "serverTime": now()})
 			continue
 		}
