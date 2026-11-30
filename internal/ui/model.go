@@ -559,9 +559,14 @@ func (m *Model) handleEvent(e client.Event) {
 		// message now describe self. They matter for the command
 		// completion list, which hides commands above the viewer's
 		// rank: a mod promoted or demoted mid-session sees the change
-		// on the next "/" without reconnecting.
-		m.isAdmin = msg.IsAdmin
-		m.isChatMod = msg.IsChatMod
+		// at once, in a draft already typed, without reconnecting.
+		// Only a real change rebuilds the list, since a renewal lands
+		// about every 70s and a rebuild resets the highlight.
+		if m.isAdmin != msg.IsAdmin || m.isChatMod != msg.IsChatMod {
+			m.isAdmin = msg.IsAdmin
+			m.isChatMod = msg.IsChatMod
+			m.recompute()
+		}
 	case client.RenewalFailed:
 		m.pushEvent("token renewal failed ("+render.Line(msg.Err.Error())+
 			"); will reconnect when the current token expires", 0)

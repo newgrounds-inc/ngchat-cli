@@ -1677,6 +1677,34 @@ func TestCommandCompletionAuthenticatedFlagsNotSwapped(t *testing.T) {
 	}
 }
 
+// TestPromotionRefreshesOpenDraft: a promotion arriving while "/k" is
+// already typed shows /kick at once, not on the next keystroke. The e2e
+// renewal test raced on exactly this. A renewal that leaves the rank
+// alone must not rebuild the list and reset the highlight.
+func TestPromotionRefreshesOpenDraft(t *testing.T) {
+	m := newModel()
+	m = sized(m, 80, 24)
+	m.conn = &fakeConn{}
+	m.handleEvent(client.Event{Msg: protocol.Authenticated{}})
+	m = typeText(m, "/k")
+	if m.completion != nil {
+		t.Fatalf("a regular user's /k opened %v", candidateLabels(m))
+	}
+
+	m.handleEvent(client.Event{Msg: protocol.Revalidated{IsChatMod: true}})
+	if got, want := candidateLabels(m), []string{"/kick (k)"}; !slices.Equal(got, want) {
+		t.Fatalf("after promotion /k shows %v, want %v", got, want)
+	}
+
+	m.input.SetValue("/")
+	m.recompute()
+	m.cycleCompletion(2)
+	m.handleEvent(client.Event{Msg: protocol.Revalidated{IsChatMod: true}})
+	if m.completion == nil || m.completion.index != 2 {
+		t.Errorf("a same-rank renewal reset the highlight: %+v", m.completion)
+	}
+}
+
 // TestCommandCompletionAcceptInsertsCanonicalNameAndSends: a mod's "/k"
 // completes to /kick alone (its only match), tab accepts the single
 // candidate outright with the cursor at the end of the inserted text,
