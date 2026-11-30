@@ -273,7 +273,10 @@ screen or a reconnect loop.
 
 The first four rows run in CI on Linux, macOS and Windows amd64 (e2e
 `TestExitPaths`, `TestDebugLogHonorsXDGStateHome`); Windows arm64 has
-no runner, so run the e2e suite there by hand.
+no runner, so run the e2e suite there by hand, without `-race` (the
+race detector does not support windows/arm64). Passes on
+Windows/arm64 (Parallels, Go 1.27.4) at `1e364d8`, 2026-11-29, in
+about 20s; only the Linux-only XDG test skips.
 
 - [x] `-debug` prints `debug log written to <path>` as the last line on
       exit, on every exit path: `ctrl+c`, kicked, signed out, denied.
