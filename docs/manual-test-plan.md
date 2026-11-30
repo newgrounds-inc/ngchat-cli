@@ -54,12 +54,15 @@ to a public issue without reading it.
       and roadmap updated.
 - [x] `ngchat` with nothing stored prompts for identity, then password
       (hidden), then a code. After login the TUI opens on `#general`.
-- [ ] Keyring took the credential: macOS Keychain Access shows an
+- [x] Keyring took the credential: macOS Keychain Access shows an
       `ngchat` item; Windows Credential Manager shows one under Windows
       Credentials; Linux with a Secret Service shows it in Seahorse or
       KeePassXC. On a headless Linux box you get `no OS keyring
       available` once and `~/.config/ngchat/credentials.json` with mode
       `0600` instead.
+      macOS/arm64, `v1.0.0-rc.9`, 2026-11-29: the login keychain holds
+      service `ngchat`, account `ng_remember`, with no file fallback;
+      `ngchat logout` removes it.
 - [x] Second run: no prompt, straight into the channel.
 - [x] `ngchat logout` prints `credentials cleared`, the keyring entry
       is gone, and the next run prompts again.
