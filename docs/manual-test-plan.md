@@ -133,15 +133,19 @@ screen or a reconnect loop.
 - [ ] A very long message wraps inside the viewport; no horizontal
       scroll, no status bar pushed off the bottom.
 - [ ] Emoji and CJK in a message: widths correct, no misaligned rows.
-- [ ] Send `:wave_tone2:`: one skin-toned hand. Hand plus a color
+      Blocked on macOS/arm64, `v1.0.0-rc.9`: paste inserts nothing in
+      Ghostty or Terminal.app. `Update` hands the textinput only
+      `tea.KeyPressMsg`, so a `tea.PasteMsg` is dropped.
+- [x] Send `:wave_tone2:`: one skin-toned hand. Hand plus a color
       swatch means the terminal does not shape modifiers (VS Code's
       terminal does this; `printf` of the bytes shows the same), not a
       client bug; see `docs/internals/render.md`.
 - [x] Resize the terminal narrower and wider: the transcript reflows,
       the status bar stays one line, the input stays at the bottom.
       Automated: e2e `TestResizeReflows` (CI on all three OSes).
-- [ ] Links are clickable (OSC 8) in a terminal that supports it, and
+- [x] Links are clickable (OSC 8) in a terminal that supports it, and
       the visible URL is still readable in one that does not.
+      Ghostty on macOS: cmd+click opens it (a plain click does not).
 - [ ] `/me`, `/slap`, `/roll` render as `* name ...` event rows; a
       server message renders faint.
 - [ ] A DM to you shows the `[DM]` prefix and rings the bell.
@@ -184,7 +188,7 @@ screen or a reconnect loop.
       `:smile:`.
 - [ ] `:)`, `:D` and `:-)` open nothing.
 
-- [ ] The splash: the wordmark sweeps in over about 1.5 s, holds until
+- [x] The splash: the wordmark sweeps in over about 1.5 s, holds until
       online, then the chat screen replaces it with no residue. Any key
       skips it. `ngchat -no-splash` and `NGCHAT_NO_SPLASH=1` go straight
       to chat. A window narrower than 40 columns shows no splash.
@@ -193,6 +197,8 @@ screen or a reconnect loop.
       mention highlight, red `[DM]`. `NGCHAT_THEME=classic` turns names
       NG gold and the bar the legacy orange; `NGCHAT_THEME=nope` exits
       at once naming the valid themes.
+      macOS/arm64, Ghostty: default theme matches, and `nope` exits 1
+      naming `classic, ngchat`. `classic` not yet checked.
 
 ## 5. Roster and mentions (once, two clients)
 
