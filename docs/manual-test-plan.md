@@ -63,6 +63,11 @@ to a public issue without reading it.
       macOS/arm64, `v1.0.0-rc.9`, 2026-11-29: the login keychain holds
       service `ngchat`, account `ng_remember`, with no file fallback;
       `ngchat logout` removes it.
+      Automated where a keyring is present:
+      `go test -tags keyring -run TestKeyringRoundTrip ./internal/auth`
+      does the same store, load and delete through `Store` on a
+      throwaway slot (`docs/internals/auth.md`). It does not replace
+      the headless-Linux fallback check above.
 - [x] Second run: no prompt, straight into the channel.
 - [x] `ngchat logout` prints `credentials cleared`, the keyring entry
       is gone, and the next run prompts again.

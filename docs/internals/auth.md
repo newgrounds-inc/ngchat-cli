@@ -56,3 +56,25 @@ once it opens.
 `ErrKeyringUnavailable` rather than "not found" or success, so nothing
 infers absence from it: the chat path treats it as a fresh login,
 logout as a failure.
+
+## Testing against the real keyring
+
+The default tests never touch the OS keyring: they swap the `kr`
+backend for a failing fake and exercise the file fallback. The one
+test that does touch it, `TestKeyringRoundTrip`, sits behind its own
+build tag so neither `go test ./...` nor `-tags e2e` runs it:
+
+```sh
+go test -tags keyring -run TestKeyringRoundTrip -count=1 -v ./internal/auth
+```
+
+It saves, loads and deletes the throwaway slot `ngchat-keyring-test`
+under service `ngchat` through `Store`, reading each backend directly
+so a silent file fallback fails it instead of passing. Cleanup removes
+the item even on failure; a run killed mid-test leaves at most that one
+item, which the next run clears. With no keyring (headless Linux, CI
+without a Secret Service) it skips and says why.
+
+On macOS it cannot redirect the fallback file: the login keychain is
+found through `HOME`, so overriding it breaks every write. It uses the
+real config dir there, read-only for the throwaway key.

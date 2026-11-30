@@ -12,6 +12,7 @@ go vet ./...                     # vet everything
 go test ./...                    # unit tests (no network, no keyring)
 go test -run TestDecodeTolerance ./internal/protocol   # a single test
 go test -tags e2e ./e2e          # the binary in a pty against loopback fakes
+go test -tags keyring -run TestKeyringRoundTrip ./internal/auth   # real OS keyring, opt-in
 go test -cover ./internal/...    # coverage per package
 goreleaser release --snapshot --clean     # local cross-platform build check
 NGCHAT_UPSTREAM=~/dev/ngchat go generate ./internal/complete   # regen embedded lists
