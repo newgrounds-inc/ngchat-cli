@@ -291,6 +291,7 @@ about 20s; only the Linux-only XDG test skips.
 - [x] The terminal bell actually sounds (or flashes, per terminal
       setting) on this platform.
       macOS/arm64, `v1.0.0-rc.10`, 2026-11-29: the bell rings.
+      Windows/arm64 and amd64, `v1.0.0-rc.10`: the bell sounds.
 
 ## 8. Terminal matrix
 
@@ -307,13 +308,14 @@ One row per terminal you have. Note bell, OSC 8, colors, and `ctrl+s`
       bell, colors and `ctrl+s` (no XOFF freeze). OSC 8 works in
       Ghostty (cmd+click), not in Terminal.app, as expected. iTerm2
       skipped (not installed).
-- [ ] Windows: Windows Terminal with PowerShell and with cmd.exe;
+- [x] Windows: Windows Terminal with PowerShell and with cmd.exe;
       legacy conhost (expect degraded colors, note what breaks); inside
       WSL as a Linux binary for comparison.
       Windows/arm64 and amd64, `v1.0.0-rc.10`: Windows Terminal
-      (PowerShell, cmd.exe) and conhost all work. In cmd.exe set the
-      dev-stack vars as `set "NAME=value"` (quotes around the pair).
-      Not yet run: WSL, and OSC 8 links.
+      (PowerShell, cmd.exe) and conhost all work, and OSC 8 links open
+      on ctrl+click. In cmd.exe set the dev-stack vars as
+      `set "NAME=value"` (quotes around the pair). WSL skipped for
+      v1.0.
 - [x] `NO_COLOR=1`: still readable, no raw escape codes on screen; the
       status bar and mention highlight are still reverse-video bars,
       and the splash still sweeps in monochrome. Automated: e2e
@@ -350,14 +352,15 @@ Both VMs, `v1.0.0-rc.10`, 2026-11-29: Windows/arm64 (Parallels) and
 Windows/amd64 (QEMU/KVM). Every row above passes in Windows Terminal,
 with PowerShell and with cmd.exe, and in legacy conhost; §1 passes on
 both (`Get-FileHash` matches, `-version`, login, second run,
-`logout`). The arm64 binary's PE header is ARM64 (`0xAA64`), so it
-runs natively. SmartScreen blocks the binary when opened from Explorer
+`logout`). Each binary's PE header matches its VM (ARM64 `0xAA64`,
+x64 `0x8664`), so both run natively. SmartScreen blocks the binary when opened from Explorer
 with the download mark ("Microsoft Defender SmartScreen prevented an
 unrecognized app from starting") but does not quarantine it; the
 README says how to get past it, and signing is on the roadmap.
 Running from a terminal is not blocked. The keyring-tagged test
 cannot run over SSH (Credential Manager refuses a network logon: "A
-specified logon session does not exist"), so run it at the desktop.
+specified logon session does not exist"), so run it at the desktop;
+it passes there on both VMs.
 
 ## 10. Release rehearsal (once, after the repo is public)
 
