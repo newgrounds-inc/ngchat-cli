@@ -364,14 +364,20 @@ it passes there on both VMs.
 
 ## 10. Release rehearsal (once, after the repo is public)
 
-- [ ] CI is green on `main` for all three OSes (Windows may be yellow),
+- [x] CI is green on `main` for all three OSes (Windows may be yellow),
       and the release workflow's Linux and macOS test job passed before
       GoReleaser ran.
-- [ ] Renovate opened its onboarding or first PRs and the config was
+      2026-11-29: `ci` green on `425d4d1`, all ten jobs, Windows
+      included. The `v1.0.0-rc.10` release run finished both test jobs
+      and `vuln` before `goreleaser` started.
+- [x] Renovate opened its onboarding or first PRs and the config was
       recognized (no "onboarding" PR asking to create the config).
-- [ ] Private vulnerability reporting is enabled under Settings →
+      Dependency Dashboard is #5; its first PRs (#4, #7, #9) opened
+      against the existing `renovate.json`.
+- [x] Private vulnerability reporting is enabled under Settings →
       Security; the "Report a vulnerability" button that SECURITY.md
       points to exists.
+      Enabled per the repo API, 2026-11-29.
 - [ ] `go install github.com/newgrounds-inc/ngchat-cli/cmd/ngchat@latest`
       works from a clean machine and `ngchat -version` reports the tag.
 - [ ] Tag `v1.0.0`: the release has six archives plus `checksums.txt`,
