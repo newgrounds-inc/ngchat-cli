@@ -101,7 +101,9 @@ screen or a reconnect loop.
 - [ ] Channel-banned account (and an alt of one, if the server has the
       rule): notice on exit, no reconnect.
 - [ ] Kicked while connected: transcript shows `disconnected:` with the
-      mod's reason, TUI stops, exit is clean.
+      mod's reason, TUI stops, exit is clean. The client side is
+      automated (e2e `TestExitPaths/kicked`); this row is for a real
+      mod's kick.
 - [ ] Ban while connected, then reconnect: refused with the notice.
 - [ ] Idle timeout: stay silent for the server's idle window; the stop
       reason is `idle timeout` and there is no reconnect.
@@ -109,7 +111,8 @@ screen or a reconnect loop.
       rank, the `/` command list follows: a promotion shows the
       newly-available commands, a demotion hides them, with no
       reconnect needed.
-- [ ] `/k` as a mod shows `/kick (k)`.
+- [x] `/k` as a mod shows `/kick (k)`. Automated: e2e
+      `TestRenewalInPlace` (after a promotion).
 
 ## 4. Chat basics (each platform; this is the terminal-dependent part)
 
@@ -124,8 +127,9 @@ screen or a reconnect loop.
       swatch means the terminal does not shape modifiers (VS Code's
       terminal does this; `printf` of the bytes shows the same), not a
       client bug; see `docs/internals/render.md`.
-- [ ] Resize the terminal narrower and wider: the transcript reflows,
+- [x] Resize the terminal narrower and wider: the transcript reflows,
       the status bar stays one line, the input stays at the bottom.
+      Automated: e2e `TestResizeReflows` (CI on all three OSes).
 - [ ] Links are clickable (OSC 8) in a terminal that supports it, and
       the visible URL is still readable in one that does not.
 - [ ] `/me`, `/slap`, `/roll` render as `* name ...` event rows; a
@@ -189,8 +193,9 @@ screen or a reconnect loop.
       faint event rows.
 - [ ] Set away on the other client: the roster and `/who` reflect it;
       an away row appears.
-- [ ] A mention (`@you`) is highlighted and rings the bell; `-quiet`
-      keeps the highlight and drops the bell.
+- [x] A mention (`@you`) is highlighted and rings the bell; `-quiet`
+      keeps the highlight and drops the bell. Automated: e2e
+      `TestTruecolorBaseline`, `TestQuietDropsTheBell`.
 - [ ] Reconnect (section 6) with a mention in the backfill: highlighted
       but silent.
 - [ ] The notifications inbox replays on the first subscribe only
@@ -213,33 +218,44 @@ screen or a reconnect loop.
       sit for 5 minutes. The debug log shows `revalidate` →
       `reauthenticate` → `revalidated` about every 70s, no
       `reconnecting`, no gap row, and the status stays `online`.
+      The client side is automated (e2e `TestRenewalInPlace`, against
+      a fake); this row is for the real server's revalidate.
 - [ ] Renewal at the real TTL: sit for 65 minutes on the normal dev
       TTL. Same expectation, once.
 - [ ] Drop the network for 10 seconds (Wi-Fi off, VM adapter
       disconnected): status shows `reconnecting… (reason)`, backoff
       doubles in the log up to 30s, then `online` again; messages sent
       by the other client during the drop appear from the backfill,
-      no gap row.
-- [ ] Drop the network for long enough that more than 25 messages are
+      no gap row. A dropped socket, the first backoff steps and the
+      overlapping backfill are automated (e2e
+      `TestOutageBacksOffAndRecovers`); a real network drop and the
+      30s cap are not.
+- [x] Drop the network for long enough that more than 25 messages are
       sent meanwhile: the gap row `— reconnected, older messages
-      missing —` appears exactly once.
+      missing —` appears exactly once. Automated: e2e
+      `TestGapRowOnceForMissedMessages`.
 - [ ] Laptop sleep and wake (lid closed 5 minutes): reconnects on its
       own, no stuck `connecting…`.
-- [ ] Kill the dev chat server (or the WebSocket via the proxy): the
-      client backs off and recovers when it returns.
+- [x] Kill the dev chat server (or the WebSocket via the proxy): the
+      client backs off and recovers when it returns. Automated: e2e
+      `TestOutageBacksOffAndRecovers`.
 
 ## 7. Exit hygiene and the debug log (each platform)
 
-- [ ] `-debug` prints `debug log written to <path>` as the last line on
+The first four rows run in CI on Linux, macOS and Windows amd64 (e2e
+`TestExitPaths`, `TestDebugLogHonorsXDGStateHome`); Windows arm64 has
+no runner, so run the e2e suite there by hand.
+
+- [x] `-debug` prints `debug log written to <path>` as the last line on
       exit, on every exit path: `ctrl+c`, kicked, signed out, denied.
-- [ ] The path is right: `~/.local/state/ngchat/debug.log` on Linux
+- [x] The path is right: `~/.local/state/ngchat/debug.log` on Linux
       (`$XDG_STATE_HOME` if set), `~/Library/Logs/ngchat/debug.log` on
       macOS, `%AppData%\ngchat\debug.log` on Windows. Mode `0600` on
       Linux and macOS.
-- [ ] Grep the log for `token`, `Bearer`, `ng_remember`, `XSRF`,
+- [x] Grep the log for `token`, `Bearer`, `ng_remember`, `XSRF`,
       `newgrounds_session`: every value is redacted. Heartbeats are
       absent.
-- [ ] Exit status: 0 on `ctrl+c`, non-zero on denied and signed out.
+- [x] Exit status: 0 on `ctrl+c`, non-zero on denied and signed out.
 - [ ] The terminal bell actually sounds (or flashes, per terminal
       setting) on this platform.
 
@@ -257,14 +273,16 @@ One row per terminal you have. Note bell, OSC 8, colors, and `ctrl+s`
 - [ ] Windows: Windows Terminal with PowerShell and with cmd.exe;
       legacy conhost (expect degraded colors, note what breaks); inside
       WSL as a Linux binary for comparison.
-- [ ] `NO_COLOR=1`: still readable, no raw escape codes on screen; the
+- [x] `NO_COLOR=1`: still readable, no raw escape codes on screen; the
       status bar and mention highlight are still reverse-video bars,
-      and the splash still sweeps in monochrome.
-- [ ] `TERM=dumb ngchat`: plain text throughout (no bars, no bold), no
-      raw escape codes on screen, splash still legible.
-- [ ] A 256-color terminal (`TERM=xterm-256color` without
+      and the splash still sweeps in monochrome. Automated: e2e
+      `TestNoColor`.
+- [x] `TERM=dumb ngchat`: plain text throughout (no bars, no bold), no
+      raw escape codes on screen, splash still legible. Automated: e2e
+      `TestDumbTerminal`.
+- [x] A 256-color terminal (`TERM=xterm-256color` without
       `COLORTERM`): the theme downsamples to nearby colors, nothing
-      turns default-white.
+      turns default-white. Automated: e2e `TestANSI256`.
 - [ ] Emoji completion's glyph column (type `:smi`): glyphs render and
       the shortname column lines up for ordinary rows on each terminal
       above; also eyeball `:woman_lifting_weights_tone1:` and
