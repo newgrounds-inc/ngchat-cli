@@ -132,10 +132,11 @@ screen or a reconnect loop.
       spoiler (hidden bar; `ctrl+s` reveals and hides all of them).
 - [ ] A very long message wraps inside the viewport; no horizontal
       scroll, no status bar pushed off the bottom.
-- [ ] Emoji and CJK in a message: widths correct, no misaligned rows.
+- [x] Emoji and CJK in a message: widths correct, no misaligned rows.
       On `v1.0.0-rc.9` paste inserted nothing (the UI dropped
       `tea.PasteMsg`), which blocked this row on macOS; fixed after rc.9
-      and pinned by e2e `TestBracketedPaste`. Rerun on the next build.
+      and pinned by e2e `TestBracketedPaste`. Passes on macOS/arm64,
+      `v1.0.0-rc.10`.
 - [x] Send `:wave_tone2:`: one skin-toned hand. Hand plus a color
       swatch means the terminal does not shape modifiers (VS Code's
       terminal does this; `printf` of the bytes shows the same), not a
@@ -289,8 +290,12 @@ One row per terminal you have. Note bell, OSC 8, colors, and `ctrl+s`
 - [ ] Linux: kitty, Ghostty, GNOME Terminal, inside tmux (OSC 8 needs
       `allow-passthrough` or tmux 3.4+; bell depends on
       `bell-action`).
-- [ ] macOS: Terminal.app (no OSC 8, bell as flash by default), iTerm2,
+- [x] macOS: Terminal.app (no OSC 8, bell as flash by default), iTerm2,
       Ghostty.
+      macOS/arm64, `v1.0.0-rc.10`: Ghostty and Terminal.app both pass
+      bell, colors and `ctrl+s` (no XOFF freeze). OSC 8 works in
+      Ghostty (cmd+click), not in Terminal.app, as expected. iTerm2
+      skipped (not installed).
 - [ ] Windows: Windows Terminal with PowerShell and with cmd.exe;
       legacy conhost (expect degraded colors, note what breaks); inside
       WSL as a Linux binary for comparison.
@@ -309,6 +314,10 @@ One row per terminal you have. Note bell, OSC 8, colors, and `ctrl+s`
       above; also eyeball `:woman_lifting_weights_tone1:` and
       `:detective:` and note which terminal, if any, renders either
       narrower than the column expects.
+      macOS: Ghostty lines up. Terminal.app pads ZWJ and skin-tone
+      sequences with extra spaces, in the list and the transcript: it
+      does not report DEC 2027, so Bubble Tea measures per codepoint.
+      Tracked in #12.
 
 ## 9. Windows specifics (both VMs)
 
