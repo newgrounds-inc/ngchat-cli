@@ -34,18 +34,18 @@ to a public issue without reading it.
 
 ## 1. Install and first run (each platform)
 
-- [ ] Download the platform archive from the CI snapshot artifact (or a
+- [x] Download the platform archive from the CI snapshot artifact (or a
       draft release), verify it against `checksums.txt`
       (`sha256sum -c`, `shasum -a 256 -c` on macOS, `Get-FileHash` on
       Windows), and extract it. The archive holds the binary, LICENSE,
       README.md and CHANGELOG.md.
-- [ ] `ngchat -version` prints the version, not `dev`.
+- [x] `ngchat -version` prints the version, not `dev`.
 - [ ] macOS only: extract with Finder (Archive Utility), not `tar`, and
       run the binary. Gatekeeper may refuse an unsigned, quarantined
       binary; note the exact wording. If it refuses, the README needs
       a `xattr -d com.apple.quarantine ngchat` line and signing goes on
       the roadmap.
-- [ ] `ngchat` with nothing stored prompts for identity, then password
+- [x] `ngchat` with nothing stored prompts for identity, then password
       (hidden), then a code. After login the TUI opens on `#general`.
 - [ ] Keyring took the credential: macOS Keychain Access shows an
       `ngchat` item; Windows Credential Manager shows one under Windows
@@ -53,39 +53,39 @@ to a public issue without reading it.
       KeePassXC. On a headless Linux box you get `no OS keyring
       available` once and `~/.config/ngchat/credentials.json` with mode
       `0600` instead.
-- [ ] Second run: no prompt, straight into the channel.
-- [ ] `ngchat logout` prints `credentials cleared`, the keyring entry
+- [x] Second run: no prompt, straight into the channel.
+- [x] `ngchat logout` prints `credentials cleared`, the keyring entry
       is gone, and the next run prompts again.
-- [ ] `ctrl+c` in the TUI exits, the shell prompt comes back with the
+- [x] `ctrl+c` in the TUI exits, the shell prompt comes back with the
       screen restored (no alt-screen residue, cursor visible, colors
       reset, keyboard echo working). Type a command to confirm.
 
 ## 2. Login edge cases (once, any platform)
 
-- [ ] Email address at the identity prompt works the same as a
+- [x] Email address at the identity prompt works the same as a
       username.
-- [ ] Wrong password re-asks the password with the site's message; the
+- [x] Wrong password re-asks the password with the site's message; the
       identity is not asked again.
-- [ ] Empty password returns to the identity prompt with the previous
+- [x] Empty password returns to the identity prompt with the previous
       entry as the default (Enter keeps it). No request is sent (check
       the site's login limiter does not tick).
-- [ ] Account without an authenticator: the code arrives by email and
+- [x] Account without an authenticator: the code arrives by email and
       is accepted.
-- [ ] Account with TOTP: the six-character code is accepted; a recovery
+- [x] Account with TOTP: the six-character code is accepted; a recovery
       code (longer) at the same prompt is accepted and consumed.
-- [ ] Three wrong codes restart from the password step.
+- [x] Three wrong codes restart from the password step.
 - [ ] Let an emailed code go stale (or use one from an earlier
       attempt): the flow restarts from the password step, not a crash.
-- [ ] Lockout after repeated wrong passwords: ngchat exits with the
+- [x] Lockout after repeated wrong passwords: ngchat exits with the
       site's message and a non-zero status.
-- [ ] `ctrl+c` at any prompt exits quietly with status 130 and no error
+- [x] `ctrl+c` at any prompt exits quietly with status 130 and no error
       text.
-- [ ] Log in, then change the password on the site (or log out every
+- [x] Log in, then change the password on the site (or log out every
       device): the next run says signed out and prints `run ngchat
       login`; no reconnect loop, no repeated mint attempts (the
       service-token limiter is 10/min and a loop would lock the
       browser out too).
-- [ ] Upgrade path: a v0.1.0 install with a stored cookie header. The
+- [x] Upgrade path: a v0.1.0 install with a stored cookie header. The
       new binary prints that the old cookie was removed and prompts for
       login once.
 
