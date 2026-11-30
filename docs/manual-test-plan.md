@@ -40,11 +40,18 @@ to a public issue without reading it.
       Windows), and extract it. The archive holds the binary, LICENSE,
       README.md and CHANGELOG.md.
 - [x] `ngchat -version` prints the version, not `dev`.
-- [ ] macOS only: extract with Finder (Archive Utility), not `tar`, and
+- [x] macOS only: extract with Finder (Archive Utility), not `tar`, and
       run the binary. Gatekeeper may refuse an unsigned, quarantined
       binary; note the exact wording. If it refuses, the README needs
       a `xattr -d com.apple.quarantine ngchat` line and signing goes on
       the roadmap.
+      Refused on macOS/arm64, `v1.0.0-rc.9`, 2026-11-29: "“ngchat” Not
+      Opened. Apple could not verify “ngchat” is free of malware that
+      may harm your Mac or compromise your privacy." Archive Utility
+      carries the quarantine flag onto the binary, and a shell run is
+      killed too (exit 137); the binary is ad-hoc signed only. After
+      `xattr -d` it runs from Finder and the shell, and logs in. README
+      and roadmap updated.
 - [x] `ngchat` with nothing stored prompts for identity, then password
       (hidden), then a code. After login the TUI opens on `#general`.
 - [ ] Keyring took the credential: macOS Keychain Access shows an
