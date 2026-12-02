@@ -10,6 +10,7 @@ import (
 	"time"
 
 	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // locate finds text on screen and returns its row and the cells it
@@ -205,6 +206,51 @@ func TestANSI256(t *testing.T) {
 	}
 	if _, bar := locate(t, tm, "#general · online"); bar[0].Style.Bg == nil {
 		t.Error("status bar lost its background on a 256-color terminal")
+	}
+	quit(t, tm)
+}
+
+// TestANSI16 covers the 16-color row: with TERM=xterm and no COLORTERM
+// every color is one of the terminal's 16 slots, and the roles that
+// used to collapse into one red stay apart: the status bar is black on
+// yellow, the mention bar a different shade, and a plain sender's name
+// neither red nor the color of the bar it would otherwise vanish into.
+func TestANSI16(t *testing.T) {
+	t.Parallel()
+	_, tm, c := joinedRoom(t, opts{cols: 120, rows: 30,
+		env: []string{"TERM=xterm", "COLORTERM="}})
+	c.send(chatMessage("plainrow"))
+	tm.waitFor("plainrow", 10*time.Second)
+
+	for y := range tm.height() {
+		for _, cell := range tm.cells(y) {
+			for _, col := range []color.Color{cell.Style.Fg, cell.Style.Bg} {
+				if _, basic := col.(ansi.BasicColor); col != nil && !basic {
+					t.Fatalf("row %d cell %q has %#v on a 16-color terminal",
+						y, cell.Content, col)
+				}
+			}
+		}
+	}
+	// Both bars are reverse video, so the shade a reader sees is the
+	// cell's foreground and the text is its background.
+	_, bar := locate(t, tm, "#general · online")
+	if bar[0].Style.Fg != ansi.Yellow || bar[0].Style.Bg != ansi.Black {
+		t.Errorf("status bar fg/bg = %v/%v, want yellow/black reversed",
+			bar[0].Style.Fg, bar[0].Style.Bg)
+	}
+	mention := mentionName(t, tm)
+	if mention[0].Style.Fg == bar[0].Style.Fg {
+		t.Errorf("mention bar and status bar share %v", bar[0].Style.Fg)
+	}
+	y, _ := locate(t, tm, "plainrow")
+	name, ok := find(tm.cells(y), "alice")
+	if !ok {
+		t.Fatalf("no sender name on the plain row:\n%s", tm.row(y))
+	}
+	switch name[0].Style.Fg {
+	case nil, ansi.Red, ansi.BrightRed, bar[0].Style.Fg:
+		t.Errorf("sender name is %v, want a color of its own", name[0].Style.Fg)
 	}
 	quit(t, tm)
 }

@@ -7,8 +7,9 @@
 // without touching them (ADR 0005).
 //
 // Colors are exact sRGB; Bubble Tea's renderer downsamples them to the
-// terminal's profile and drops them under NO_COLOR, so nothing here
-// needs to know what the terminal can show.
+// terminal's profile and drops them under NO_COLOR. The one profile
+// where that goes wrong is ANSI-16, so ForProfile swaps in hand-picked
+// palette slots there.
 package theme
 
 import (
@@ -16,6 +17,7 @@ import (
 	"sort"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 )
 
 // Theme is one named palette. Every field is set for every built-in
@@ -110,6 +112,65 @@ var classic = Theme{
 	Error:            hex("#f74040"),
 	ErrorContent:     hex("#330808"),
 	Username:         hex("#eeb211"),
+}
+
+// ansi16 is every role as a slot of the terminal's own 16-color
+// palette. Downsampling the sRGB themes to 16 colors collapses the
+// warm roles into one red: the status bar became bright red on dark
+// red, and names, mod names and [DM] all became the same bright red.
+// Sixteen slots cannot tell ngchat from classic, so both themes share
+// this one; what it keeps is that each role still reads as itself.
+// Slots are chosen to be distinct from each other in the common
+// palettes (xterm, VGA, Terminal.app), not to match the site's hues.
+var ansi16 = Theme{
+	Base100:     lipgloss.Black,
+	Base200:     lipgloss.Black,
+	Base300:     lipgloss.BrightBlack,
+	BaseContent: lipgloss.White,
+	// The status bar: black on yellow, the nearest slot to the brand
+	// orange that still leaves the mention bar its own shade.
+	Primary:        lipgloss.Yellow,
+	PrimaryContent: lipgloss.Black,
+	// Mod names. Names are bold, and many terminals (xterm, the Linux
+	// console, conhost, Terminal.app) draw bold in the bright slot, so
+	// a mod in Yellow would match users' BrightYellow there. Magenta
+	// stays apart from every other bold role in either rendering.
+	Secondary:        lipgloss.Magenta,
+	SecondaryContent: lipgloss.Black,
+	// [DM] stays the loud one.
+	Accent:         lipgloss.BrightRed,
+	AccentContent:  lipgloss.Black,
+	Neutral:        lipgloss.BrightBlack,
+	NeutralContent: lipgloss.BrightWhite,
+	// Self, the one cool color.
+	Info:           lipgloss.BrightCyan,
+	InfoContent:    lipgloss.Black,
+	Success:        lipgloss.Green,
+	SuccessContent: lipgloss.Black,
+	// The mention bar: black on bright yellow, a shade apart from the
+	// status bar's.
+	Warning:        lipgloss.BrightYellow,
+	WarningContent: lipgloss.Black,
+	// Errors in plain red, so they never read as a DM.
+	Error:        lipgloss.Red,
+	ErrorContent: lipgloss.Black,
+	// Ordinary speakers: bright gold, like the site.
+	Username: lipgloss.BrightYellow,
+}
+
+// ForProfile is t as it should be drawn on a terminal with profile p.
+// Every profile but ANSI gets t unchanged, since the renderer's own
+// downsampling to 256 colors keeps the roles apart. ANSI gets the
+// shared 16-color palette, keeping t's name. p must be the profile the
+// program renders with, which Bubble Tea detects from its output and
+// environment the same way colorprofile.Detect does.
+func (t Theme) ForProfile(p colorprofile.Profile) Theme {
+	if p != colorprofile.ANSI {
+		return t
+	}
+	basic := ansi16
+	basic.Name = t.Name
+	return basic
 }
 
 var builtin = map[string]Theme{

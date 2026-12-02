@@ -19,6 +19,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 	"golang.org/x/mod/module"
 	"golang.org/x/mod/semver"
 	"golang.org/x/term"
@@ -278,8 +279,12 @@ func runChat(ctx context.Context, opts chatOptions) (logPath string, err error) 
 	chat := client.New(run.ClientConfig(opts.env, opts.site, logger))
 	go chat.Run(ctx)
 
+	// The program renders to stdout with the process environment, so
+	// detecting from the same pair gets the profile it will downsample
+	// to; ANSI-16 needs its own palette (theme.ForProfile).
+	profile := colorprofile.Detect(os.Stdout, os.Environ())
 	uiOpts := ui.Options{Channel: run.Channel, Quiet: opts.quiet,
-		Theme: opts.theme, Splash: opts.splash}
+		Theme: opts.theme.ForProfile(profile), Splash: opts.splash}
 	if opts.checkUpdate && update.Eligible(version) {
 		checker := update.New(version)
 		uiOpts.UpdateNotice = func() string {

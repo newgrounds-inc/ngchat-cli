@@ -326,6 +326,11 @@ One row per terminal you have. Note bell, OSC 8, colors, and `ctrl+s`
 - [x] A 256-color terminal (`TERM=xterm-256color` without
       `COLORTERM`): the theme downsamples to nearby colors, nothing
       turns default-white. Automated: e2e `TestANSI256`.
+- [ ] A 16-color terminal (`TERM=xterm` without `COLORTERM`): the
+      status bar is black on yellow, the mention bar a brighter yellow,
+      and names (gold), mod names (magenta) and `[DM]` (red) are three
+      different colors, also where bold draws bright. Automated: e2e
+      `TestANSI16`.
 - [ ] Emoji completion's glyph column (type `:smi`): glyphs render and
       the shortname column lines up for ordinary rows on each terminal
       above; also eyeball `:woman_lifting_weights_tone1:` and

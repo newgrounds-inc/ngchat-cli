@@ -10,6 +10,13 @@ The UI builds every style once from a theme (`newStyles`) and names
 roles, never colors, so a theme is a copy of numbers.
 
 Colors are exact; Bubble Tea's renderer downsamples them to the
-terminal and drops them under `NO_COLOR`. That is why the status bar
+terminal and drops them under `NO_COLOR`. The exception is ANSI-16
+(`TERM=xterm`, no `COLORTERM`): downsampling there collapsed the warm
+roles into one red, bar and names alike. `Theme.ForProfile` swaps in a
+hand-picked 16-slot palette for that profile only, shared by both
+themes, and `cmd/ngchat` applies it with the profile detected from the
+same stdout and environment the program renders with. A new role needs
+a slot there too, and `TestANSI16KeepsRolesApart` is where to say which
+roles must not share one. That is why the status bar
 and mention highlight also carry Reverse: the attribute survives where
 the color does not. The terminal's background is never painted.

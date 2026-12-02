@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // TestEveryRoleIsSet: a widget may use any role of any theme without a
@@ -73,5 +75,65 @@ func TestUsernameIsNotPrimary(t *testing.T) {
 	th := Default()
 	if color.RGBAModel.Convert(th.Username) == color.RGBAModel.Convert(th.Primary) {
 		t.Error("ngchat username color equals primary; names would read as brand")
+	}
+}
+
+// TestForProfile: only ANSI swaps the palette, the swap keeps the
+// theme's name, and every role in it is set, since the UI relies on
+// that whichever profile it got.
+func TestForProfile(t *testing.T) {
+	th := Default()
+	for _, p := range []colorprofile.Profile{colorprofile.TrueColor,
+		colorprofile.ANSI256, colorprofile.Ascii, colorprofile.NoTTY} {
+		if !reflect.DeepEqual(th.ForProfile(p), th) {
+			t.Errorf("ForProfile(%v) changed the theme", p)
+		}
+	}
+	basic := th.ForProfile(colorprofile.ANSI)
+	if basic.Name != th.Name {
+		t.Errorf("ANSI name = %q, want %q", basic.Name, th.Name)
+	}
+	v := reflect.ValueOf(basic)
+	for i := range v.NumField() {
+		if f := v.Field(i); f.Kind() == reflect.Interface && f.IsNil() {
+			t.Errorf("ANSI role %s is unset", v.Type().Field(i).Name)
+		}
+	}
+}
+
+// TestANSI16KeepsRolesApart pins the pairs that collapsed into one red
+// on 16-color terminals: each bar's text against its fill, and the
+// roles a reader tells apart by color alone.
+func TestANSI16KeepsRolesApart(t *testing.T) {
+	b := ansi16
+	pairs := []struct {
+		what string
+		a, b color.Color
+	}{
+		{"status bar text and fill", b.Primary, b.PrimaryContent},
+		{"mention text and fill", b.Warning, b.WarningContent},
+		{"status bar and mention fill", b.Primary, b.Warning},
+		{"user and mod", b.Username, b.Secondary},
+		{"user and DM", b.Username, b.Accent},
+		{"mod and DM", b.Secondary, b.Accent},
+		{"DM and error", b.Accent, b.Error},
+		{"self and user", b.Info, b.Username},
+	}
+	for _, p := range pairs {
+		if p.a == p.b {
+			t.Errorf("%s share %v", p.what, p.a)
+		}
+	}
+	// Names and the [DM] tag are bold, which many terminals draw in the
+	// bright slot, so they must differ even with brightness folded away.
+	bold := map[string]color.Color{"user": b.Username, "mod": b.Secondary,
+		"self": b.Info, "DM": b.Accent}
+	seen := map[ansi.BasicColor]string{}
+	for role, c := range bold {
+		hue := c.(ansi.BasicColor) % 8
+		if other, dup := seen[hue]; dup {
+			t.Errorf("bold %s and %s share hue %d once bold is bright", role, other, hue)
+		}
+		seen[hue] = role
 	}
 }
