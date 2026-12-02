@@ -62,8 +62,15 @@ discriminator.
 - `protocol.Message` stays hand-written: one view over the five frames
   that are a chat line (`message`, `meMessage`, `slapMessage`,
   `serverMessage`, `directMessage`), which gap detection and the
-  transcript treat as one thing. `Decode` builds it from the generated
-  structs. Every other frame reaches callers as its generated type.
+  transcript treat as one thing. Every other frame reaches callers as
+  its generated type.
+- `Message` is decoded straight off the wire, not built from the
+  generated structs, because the spec under-declares `id`: only
+  `message` lists it, but backfill rows are database copies carrying
+  `id` on every frame, and a backfill row without one is dropped.
+  `TestMessageMatchesSpec` ties each of its other fields to a generated
+  frame instead. Declaring `id` on those frames upstream would let it
+  become a pure view.
 - Frames the CLI does not use yet (`airhorn`, `messageEmbeds`,
   `playSoundEffect`, …) decode to typed values with no consumer, which
   the client ignores as it ignores `Unknown`.

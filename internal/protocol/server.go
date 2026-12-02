@@ -7,10 +7,18 @@ type envelope struct {
 	Name string `json:"name"`
 }
 
-// Message is a chat line. It also covers the meMessage, slapMessage,
-// serverMessage and directMessage variants, which share its shape; check
-// Name to tell them apart. Message is server-rendered HTML; MessageRaw is
-// the sender's original text.
+// Message is a chat line: the one view of the message, meMessage,
+// slapMessage, serverMessage and directMessage frames, which gap
+// detection and the transcript treat as one thing. Check Name to tell
+// them apart. Message is server-rendered HTML; MessageRaw is the sender's
+// original text.
+//
+// It is hand-written and decoded straight off the wire rather than built
+// from the generated frame structs, because the spec under-declares id:
+// only message lists it, yet backfill rows are database copies that carry
+// id on every frame, and dedupe and gap detection key on it (a backfill
+// row without an ID is skipped). TestMessageMatchesSpec keeps every other
+// field tied to the generated frames.
 type Message struct {
 	Name        string   `json:"name"`
 	ChannelID   int64    `json:"channelID"`

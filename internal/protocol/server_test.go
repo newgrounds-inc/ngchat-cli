@@ -2,6 +2,9 @@ package protocol
 
 import (
 	"fmt"
+	"reflect"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -211,7 +214,7 @@ func TestDecodeKnownNames(t *testing.T) {
 	}
 }
 
-// TestDecodeMessageVariants covers the four names that share Message's
+// TestDecodeMessageVariants covers the five names that share Message's
 // shape; the UI tells them apart by Name alone.
 func TestDecodeMessageVariants(t *testing.T) {
 	for _, name := range []string{"message", "meMessage", "slapMessage",
@@ -342,6 +345,56 @@ func TestDecodeUnusedFrames(t *testing.T) {
 		got := Decode([]byte(tc.frame))
 		if fmt.Sprintf("%T", got) != fmt.Sprintf("%T", tc.want) {
 			t.Errorf("%s: got %T, want %T", FrameName([]byte(tc.frame)), got, tc.want)
+		}
+	}
+}
+
+// TestMessageMatchesSpec ties the hand-written Message view to the
+// generated frames it stands for: every field it decodes must exist, with
+// the same JSON name and type, in at least one of the five chat-line
+// frames, so a rename or retype upstream fails here after regeneration
+// instead of silently decoding to a zero value.
+func TestMessageMatchesSpec(t *testing.T) {
+	frames := []any{ServerMessageFrame{}, ServerMeMessageFrame{},
+		ServerSlapMessageFrame{}, ServerServerMessageFrame{},
+		ServerDirectMessageFrame{}}
+	specType := map[string][]reflect.Type{}
+	for _, f := range frames {
+		ft := reflect.TypeOf(f)
+		for i := range ft.NumField() {
+			sf := ft.Field(i)
+			tag := strings.Split(sf.Tag.Get("json"), ",")[0]
+			typ := sf.Type
+			if typ.Kind() == reflect.Pointer {
+				typ = typ.Elem()
+			}
+			specType[tag] = append(specType[tag], typ)
+		}
+	}
+	mt := reflect.TypeOf(Message{})
+	for i := range mt.NumField() {
+		sf := mt.Field(i)
+		tag := strings.Split(sf.Tag.Get("json"), ",")[0]
+		typ := sf.Type
+		if typ.Kind() == reflect.Pointer {
+			typ = typ.Elem()
+		}
+		if !slices.Contains(specType[tag], typ) {
+			t.Errorf("Message.%s (%q, %s) matches no chat-line frame field: %v",
+				sf.Name, tag, typ, specType[tag])
+		}
+	}
+}
+
+// TestDecodeBackfillIDOnEveryVariant pins why Message is not built from
+// the generated structs: a backfilled meMessage, slapMessage or
+// serverMessage carries id though the spec declares it only on message,
+// and dropping it would drop the row from the backfill.
+func TestDecodeBackfillIDOnEveryVariant(t *testing.T) {
+	for _, name := range []string{"meMessage", "slapMessage", "serverMessage"} {
+		msg, ok := Decode([]byte(`{"name":"` + name + `","id":41,"message":"m"}`)).(Message)
+		if !ok || msg.ID == nil || *msg.ID != 41 {
+			t.Errorf("%s: got %#v, want ID 41", name, msg)
 		}
 	}
 }
