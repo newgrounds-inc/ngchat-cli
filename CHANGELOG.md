@@ -139,6 +139,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   shown; they used to be dropped. After a reconnect, a line already
   seen live is not shown again, and a backfilled away line leaves the
   user list alone ([#13]).
+- `ngchat -version` on a `go install …@<tag>` build reports the tag
+  instead of `dev`.
 
 ## [0.1.0] - 2026-08-13
 

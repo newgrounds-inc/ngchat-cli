@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"testing"
 	"time"
@@ -263,5 +264,35 @@ func TestPickTheme(t *testing.T) {
 		if !c.ok && !strings.Contains(err.Error(), "classic, ngchat") {
 			t.Errorf("pickTheme(%q) error does not list the themes: %v", c.name, err)
 		}
+	}
+}
+
+// TestBuildVersion: a GoReleaser stamp always wins; an unstamped build
+// takes the module version only when it is a clean release tag, so a
+// checkout build never reports a release it is not.
+func TestBuildVersion(t *testing.T) {
+	info := func(v string) *debug.BuildInfo {
+		return &debug.BuildInfo{Main: debug.Module{Version: v}}
+	}
+	tests := []struct {
+		name    string
+		stamped string
+		info    *debug.BuildInfo
+		want    string
+	}{
+		{"stamp wins", "v1.2.0", info("v1.1.0"), "v1.2.0"},
+		{"go install tag", "dev", info("v1.0.0-rc.12"), "v1.0.0-rc.12"},
+		{"no build info", "dev", nil, "dev"},
+		{"devel", "dev", info("(devel)"), "dev"},
+		{"pseudo-version", "dev",
+			info("v1.0.0-rc.12.0.20261202010203-abcdefabcdef"), "dev"},
+		{"dirty checkout", "dev", info("v1.0.0-rc.12+dirty"), "dev"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := buildVersion(tt.stamped, tt.info); got != tt.want {
+				t.Errorf("buildVersion = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }

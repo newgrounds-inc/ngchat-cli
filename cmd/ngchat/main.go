@@ -13,11 +13,14 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	rtdebug "runtime/debug"
 	"strings"
 	"syscall"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"golang.org/x/mod/module"
+	"golang.org/x/mod/semver"
 	"golang.org/x/term"
 
 	"github.com/newgrounds-inc/ngchat-cli/internal/auth"
@@ -29,8 +32,27 @@ import (
 	"github.com/newgrounds-inc/ngchat-cli/internal/ui"
 )
 
-// version is stamped by GoReleaser.
+// version is stamped by GoReleaser. A `go install` build carries no
+// stamp, so main resolves it through buildVersion before first use.
 var version = "dev"
+
+// buildVersion is the version this binary reports. The GoReleaser
+// stamp wins; without one, `go install module@tag` still records the
+// tag as the main module's version in the build info, so an installed
+// binary can name its release. A plain `go build` in a checkout records
+// "(devel)" or a pseudo-version, and anything but a clean tag keeps
+// "dev" so a local build never claims a release it is not.
+func buildVersion(stamped string, info *rtdebug.BuildInfo) string {
+	if stamped != "dev" || info == nil {
+		return stamped
+	}
+	v := info.Main.Version
+	if !semver.IsValid(v) || semver.Build(v) != "" ||
+		module.IsPseudoVersion(v) {
+		return stamped
+	}
+	return v
+}
 
 const signedOutHint = "signed out (password changed, or logged out); " +
 	"run `ngchat login`"
@@ -44,6 +66,8 @@ func main() {
 	showVersion := flag.Bool("version", false, "print version and exit")
 	flag.Usage = usage
 	flag.Parse()
+	info, _ := rtdebug.ReadBuildInfo()
+	version = buildVersion(version, info)
 
 	if *showVersion {
 		fmt.Println("ngchat", version)
