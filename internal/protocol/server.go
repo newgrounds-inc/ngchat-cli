@@ -12,8 +12,10 @@ type envelope struct {
 // detection and the transcript treat as one thing. Check Name to tell
 // them apart. Message is server-rendered HTML; MessageRaw is the sender's
 // original text. Decode builds it from the generated frame structs, so a
-// field a frame does not carry is left zero: only message has an ID or
-// IsSpoiler, and meMessage and serverMessage carry no user decoration.
+// field a frame does not carry is left zero: only message has IsSpoiler,
+// meMessage and serverMessage carry no user decoration, and directMessage
+// has no ID. ID is set on every backfill row but, live, only on message:
+// the server sends the other kinds before it stores them.
 type Message struct {
 	Name        string
 	ChannelID   int64
@@ -73,11 +75,11 @@ func asMessage(v any) any {
 			UserIcon: f.UserIcon, UserID: f.UserID, Username: f.Username,
 			UserPageURL: f.UserPageURL, ServerTime: f.ServerTime}
 	case ServerMeMessageFrame:
-		return Message{Name: f.Name, ChannelID: f.ChannelID,
+		return Message{Name: f.Name, ChannelID: f.ChannelID, ID: f.ID,
 			Message: f.Message, MessageRaw: f.MessageRaw, Mentions: f.Mentions,
 			UserID: f.UserID, Username: f.Username, ServerTime: f.ServerTime}
 	case ServerSlapMessageFrame:
-		return Message{Name: f.Name, ChannelID: f.ChannelID,
+		return Message{Name: f.Name, ChannelID: f.ChannelID, ID: f.ID,
 			Message: f.Message, MessageRaw: f.MessageRaw, Mentions: f.Mentions,
 			IsAdmin: f.IsAdmin, IsChatMod: f.IsChatMod, UserIcon: f.UserIcon,
 			UserID: f.UserID, Username: f.Username, UserPageURL: f.UserPageURL,
@@ -87,7 +89,7 @@ func asMessage(v any) any {
 		if f.ChannelID != nil {
 			channelID = *f.ChannelID
 		}
-		return Message{Name: f.Name, ChannelID: channelID,
+		return Message{Name: f.Name, ChannelID: channelID, ID: f.ID,
 			Message: f.Message, MessageRaw: f.MessageRaw,
 			ServerTime: f.ServerTime}
 	case ServerDirectMessageFrame:

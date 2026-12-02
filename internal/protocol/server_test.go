@@ -214,29 +214,46 @@ func TestDecodeKnownNames(t *testing.T) {
 // TestDecodeMessageVariants covers the five names Message stands for;
 // the UI tells them apart by Name alone. Each row is a frame as the
 // server sends it: the server parses every outbound frame through its
-// schema, which strips id and isSpoiler from all but message.
+// schema, which strips isSpoiler from all but message and id from
+// directMessage. The backfill copies of meMessage, slapMessage and
+// serverMessage carry id; their live copies do not.
 func TestDecodeMessageVariants(t *testing.T) {
 	tests := []struct {
+		name      string
 		frame     string
 		wantID    bool
 		wantUser  string
 		wantChan  int64
 		wantSpoil bool
 	}{
-		{`{"name":"message","id":99,"channelID":3,"message":"<b>hi</b>","messageRaw":"**hi**","username":"bob","isSpoiler":true}`,
+		{"message",
+			`{"name":"message","id":99,"channelID":3,"message":"<b>hi</b>","messageRaw":"**hi**","username":"bob","isSpoiler":true}`,
 			true, "bob", 3, true},
-		{`{"name":"meMessage","channelID":3,"message":"<b>hi</b>","messageRaw":"**hi**","username":"bob"}`,
+		{"meMessage live",
+			`{"name":"meMessage","channelID":3,"message":"<b>hi</b>","messageRaw":"**hi**","username":"bob"}`,
 			false, "bob", 3, false},
-		{`{"name":"slapMessage","channelID":3,"message":"<b>hi</b>","messageRaw":"**hi**","username":"bob"}`,
+		{"meMessage backfill",
+			`{"name":"meMessage","id":99,"channelID":3,"message":"<b>hi</b>","messageRaw":"**hi**","username":"bob"}`,
+			true, "bob", 3, false},
+		{"slapMessage live",
+			`{"name":"slapMessage","channelID":3,"message":"<b>hi</b>","messageRaw":"**hi**","username":"bob"}`,
 			false, "bob", 3, false},
-		{`{"name":"serverMessage","message":"<b>hi</b>","messageRaw":"**hi**"}`,
+		{"slapMessage backfill",
+			`{"name":"slapMessage","id":99,"channelID":3,"message":"<b>hi</b>","messageRaw":"**hi**","username":"bob"}`,
+			true, "bob", 3, false},
+		{"serverMessage live",
+			`{"name":"serverMessage","message":"<b>hi</b>","messageRaw":"**hi**"}`,
 			false, "", 0, false},
-		{`{"name":"directMessage","channelID":3,"message":"<b>hi</b>","messageRaw":"**hi**","username":"bob","toUsername":"ann"}`,
+		{"serverMessage backfill",
+			`{"name":"serverMessage","id":99,"message":"<b>hi</b>","messageRaw":"**hi**"}`,
+			true, "", 0, false},
+		{"directMessage",
+			`{"name":"directMessage","channelID":3,"message":"<b>hi</b>","messageRaw":"**hi**","username":"bob","toUsername":"ann"}`,
 			false, "bob", 3, false},
 	}
 	for _, tc := range tests {
 		name := FrameName([]byte(tc.frame))
-		t.Run(name, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			msg, ok := Decode([]byte(tc.frame)).(Message)
 			if !ok {
 				t.Fatalf("did not decode as Message")
