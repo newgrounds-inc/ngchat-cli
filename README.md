@@ -138,6 +138,15 @@ the host is loopback, and the chat host must be on the site's domain.
 - **The opening animation** ends on any key; `-no-splash` or
   `NGCHAT_NO_SPLASH=1` drops it, and a window under about 40×8 never
   shows it.
+- **New releases.** Once a day at most, ngchat asks GitHub's public
+  API whether a newer release is out and, if so, says so in one line
+  under the history with the `go install` command for it. A release
+  candidate hears about newer candidates; a stable release only about
+  stable ones. Nothing is downloaded or replaced. The request carries
+  only the version (`User-Agent: ngchat/<version>`); the answer is kept
+  in the user cache directory (`~/.cache/ngchat/update.json` on Linux).
+  `NGCHAT_NO_UPDATE_CHECK=1` turns it off, and a local build never
+  checks.
 
 ## Development
 

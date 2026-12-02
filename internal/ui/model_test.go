@@ -108,6 +108,54 @@ func TestMOTDFollowsBackfill(t *testing.T) {
 	}
 }
 
+// TestUpdateNotice: a newer-release line that arrives before the first
+// backfill waits for it and lands under the MOTD; one that arrives
+// later lands at once; an empty answer and a reconnect's backfill add
+// nothing.
+func TestUpdateNotice(t *testing.T) {
+	const line = "ngchat v1.1.0 is out"
+	update := func(m Model, msg tea.Msg) Model {
+		next, _ := m.Update(msg)
+		return next.(Model)
+	}
+	join := func(m Model) Model {
+		m.handleEvent(client.Event{Msg: client.BackfillDone{}})
+		return m
+	}
+	tests := []struct {
+		name  string
+		steps func(Model) Model
+		want  []string
+	}{
+		{"before join", func(m Model) Model {
+			m = update(m, updateMsg(line))
+			return join(join(m))
+		}, []string{"Welcome", line, "Welcome"}},
+		{"after join", func(m Model) Model {
+			m = join(m)
+			return join(update(m, updateMsg(line)))
+		}, []string{"Welcome", line, "Welcome"}},
+		{"none", func(m Model) Model {
+			return join(update(m, updateMsg("")))
+		}, []string{"Welcome"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := newModel()
+			m.handleEvent(client.Event{Msg: protocol.ServerAuthenticatedFrame{
+				Username: "bob", MOTD: "Welcome"}})
+			m = tt.steps(m)
+			var got []string
+			for i := range rows(m) {
+				got = append(got, rowText(m, i))
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("rows = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 // TestTypingIgnoresSelf: the server echoes our own typing events back, and
 // showing "you are typing" in the status bar would be noise.
 func TestTypingIgnoresSelf(t *testing.T) {

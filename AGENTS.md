@@ -30,8 +30,8 @@ fails).
 ## Architecture
 
 Four layers, each one package, with a channel as the only seam between
-network and UI, plus four pure packages the UI draws with and one step
-both binaries share to start a run. Each has a doc in
+network and UI, plus four pure packages the UI draws with, one step
+both binaries share to start a run, and the release check. Each has a doc in
 `docs/internals/` naming its invariants and gotchas; read it before
 changing that package.
 
@@ -58,6 +58,8 @@ changing that package.
 - `internal/run` — the one "prepare a run" step both binaries call:
   environment, site, credential source, chat-URL check,
   `client.Config`. `docs/internals/run.md`.
+- `internal/update` — the daily "newer release" check against GitHub;
+  notices only, never installs (ADR 0011). `docs/internals/update.md`.
 
 Outside the layers, `e2e/` (build tag `e2e`) runs the built binary in
 a pseudo-terminal against a fake site and chat server and reads the

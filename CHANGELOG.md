@@ -55,6 +55,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   snapshot build); the release workflow runs the Linux and macOS tests
   before publishing. Renovate for Go modules and Action pins, and a
   security policy.
+- A one-line notice under the history when a newer release is out,
+  checked against GitHub at most once a day and never downloaded;
+  `NGCHAT_NO_UPDATE_CHECK=1` turns it off (ADR 0011).
 
 ### Changed
 

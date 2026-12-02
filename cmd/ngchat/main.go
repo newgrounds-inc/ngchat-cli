@@ -30,6 +30,7 @@ import (
 	"github.com/newgrounds-inc/ngchat-cli/internal/splash"
 	"github.com/newgrounds-inc/ngchat-cli/internal/theme"
 	"github.com/newgrounds-inc/ngchat-cli/internal/ui"
+	"github.com/newgrounds-inc/ngchat-cli/internal/update"
 )
 
 // version is stamped by GoReleaser. A `go install` build carries no
@@ -130,6 +131,7 @@ func main() {
 	logPath, err := runChat(ctx, chatOptions{
 		env: env, site: site,
 		quiet: *quiet, debug: *debug, theme: look, splash: opening,
+		checkUpdate: os.Getenv("NGCHAT_NO_UPDATE_CHECK") == "",
 	})
 	if err != nil {
 		report(err)
@@ -230,6 +232,9 @@ type chatOptions struct {
 	debug  bool
 	theme  theme.Theme
 	splash splash.Effect // nil plays no opening animation
+	// checkUpdate asks GitHub, at most daily, whether a newer release
+	// is out (ADR 0011).
+	checkUpdate bool
 }
 
 // pickTheme resolves NGCHAT_THEME: empty is the default, anything else
@@ -273,9 +278,15 @@ func runChat(ctx context.Context, opts chatOptions) (logPath string, err error) 
 	chat := client.New(run.ClientConfig(opts.env, opts.site, logger))
 	go chat.Run(ctx)
 
-	prog := tea.NewProgram(
-		ui.New(chat, ui.Options{Channel: run.Channel, Quiet: opts.quiet,
-			Theme: opts.theme, Splash: opts.splash}),
+	uiOpts := ui.Options{Channel: run.Channel, Quiet: opts.quiet,
+		Theme: opts.theme, Splash: opts.splash}
+	if opts.checkUpdate && update.Eligible(version) {
+		checker := update.New(version)
+		uiOpts.UpdateNotice = func() string {
+			return updateNotice(checker.Newer(ctx, version), version)
+		}
+	}
+	prog := tea.NewProgram(ui.New(chat, uiOpts),
 		tea.WithContext(ctx))
 	final, err := prog.Run()
 	if err != nil && ctx.Err() == nil {
@@ -290,6 +301,21 @@ func runChat(ctx context.Context, opts chatOptions) (logPath string, err error) 
 		}
 	}
 	return logPath, nil
+}
+
+// releasesURL is where a newer release's archives and notes are.
+const releasesURL = "https://github.com/newgrounds-inc/ngchat-cli/releases"
+
+// updateNotice phrases a newer release for the transcript, or "" when
+// there is none. It names the go install line because that is the one
+// upgrade that needs no browser.
+func updateNotice(latest, current string) string {
+	if latest == "" {
+		return ""
+	}
+	return fmt.Sprintf("ngchat %s is out (this is %s): %s/tag/%s, or "+
+		"go install github.com/newgrounds-inc/ngchat-cli/cmd/ngchat@%s",
+		latest, current, releasesURL, latest, latest)
 }
 
 // debugLogPath is the fixed location of the -debug log: the platform's
@@ -462,6 +488,7 @@ environment:
   NGCHAT_NG_COOKIE        NG cookie header (bypasses the stored login)
   NGCHAT_THEME            color theme: %s (default %s)
   NGCHAT_NO_SPLASH        set to skip the opening animation
+  NGCHAT_NO_UPDATE_CHECK  set to stop the daily check for a newer release
 
 Both URLs must be wss/https unless the host is loopback, and the chat
 host must be on the site's domain. A login is stored per site, so

@@ -103,6 +103,9 @@ func (w *world) environ(o opts) []string {
 		"NGCHAT_SITE_URL="+w.site.url,
 		"NGCHAT_WS_URL="+w.chat.url,
 		"NGCHAT_NG_COOKIE=ng_remember="+rememberSecret,
+		// A build from a clean tagged checkout reports that tag, which
+		// would otherwise send the binary to GitHub mid-test.
+		"NGCHAT_NO_UPDATE_CHECK=1",
 	)
 	if !o.splash {
 		env = append(env, "NGCHAT_NO_SPLASH=1")

@@ -296,3 +296,18 @@ func TestBuildVersion(t *testing.T) {
 		})
 	}
 }
+
+// TestUpdateNotice: nothing newer is no line at all; a newer release
+// names both versions and the exact go install target.
+func TestUpdateNotice(t *testing.T) {
+	if got := updateNotice("", "v1.0.0"); got != "" {
+		t.Errorf("updateNotice(no release) = %q, want empty", got)
+	}
+	got := updateNotice("v1.1.0", "v1.0.0")
+	for _, want := range []string{"v1.1.0 is out", "this is v1.0.0",
+		"/releases/tag/v1.1.0", "cmd/ngchat@v1.1.0"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("updateNotice = %q, missing %q", got, want)
+		}
+	}
+}

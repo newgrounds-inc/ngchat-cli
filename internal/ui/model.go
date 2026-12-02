@@ -125,6 +125,10 @@ type Options struct {
 	Theme theme.Theme
 	// Splash is the opening animation; nil plays none.
 	Splash splash.Effect
+	// UpdateNotice, when set, runs once off the UI loop at startup and
+	// returns a line announcing a newer release, or "" for none. It may
+	// block on the network; the UI never waits for it.
+	UpdateNotice func() string
 }
 
 // splashState is the opening animation in flight. The clock is the
@@ -174,6 +178,12 @@ type Model struct {
 	// noticed records that the first subscribe already replayed the
 	// away-inbox; reconnects carry the same rows again and must not.
 	noticed bool
+	// joined is set by the first backfill; updateNotice holds a newer
+	// release's line that arrived before it, so the line lands below
+	// the history with the MOTD instead of scrolling off above it.
+	joined       bool
+	updateNotice string
+	checkUpdate  func() string
 
 	input textinput.Model
 	// ready is set by the first WindowSizeMsg; until then there is no
@@ -206,6 +216,8 @@ func New(chat *client.Client, opts Options) Model {
 		users:   map[int64]protocol.ServerSubscribedFrameUserListItem{},
 		st:      newStyles(th),
 		tr:      transcript.New(th),
+
+		checkUpdate: opts.UpdateNotice,
 	}
 	// A nil *client.Client stored in the chatConn interface would not
 	// compare equal to nil (a typed nil is a non-nil interface), so the
@@ -243,6 +255,9 @@ func frame() tea.Cmd {
 	})
 }
 
+// updateMsg carries UpdateNotice's answer back into the loop.
+type updateMsg string
+
 // waitEvent pumps the next client event into the Bubble Tea loop.
 func waitEvent(ch <-chan client.Event) tea.Cmd {
 	return func() tea.Msg {
@@ -259,6 +274,9 @@ func (m Model) Init() tea.Cmd {
 	cmds := []tea.Cmd{waitEvent(m.chat.Events()), tick(), textinput.Blink}
 	if m.splash != nil {
 		cmds = append(cmds, frame())
+	}
+	if check := m.checkUpdate; check != nil {
+		cmds = append(cmds, func() tea.Msg { return updateMsg(check()) })
 	}
 	return tea.Batch(cmds...)
 }
@@ -392,6 +410,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, tick()
 
+	case updateMsg:
+		switch {
+		case msg == "":
+		case m.joined:
+			m.pushEvent(string(msg), 0)
+		default:
+			m.updateNotice = string(msg)
+		}
+		return m, nil
+
 	case client.Event:
 		m.handleEvent(msg)
 		if m.leaves() {
@@ -516,6 +544,13 @@ func (m *Model) handleEvent(e client.Event) {
 		// the site's banner, rather than scrolled off by the backfill.
 		if m.motd != "" {
 			m.pushEvent(render.Text(m.motd), 0)
+		}
+		if !m.joined {
+			m.joined = true
+			if m.updateNotice != "" {
+				m.pushEvent(m.updateNotice, 0)
+				m.updateNotice = ""
+			}
 		}
 	case protocol.ServerSubscribedFrame:
 		m.users = make(map[int64]protocol.ServerSubscribedFrameUserListItem, len(msg.UserList))

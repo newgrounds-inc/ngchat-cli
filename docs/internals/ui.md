@@ -62,3 +62,9 @@ model as it stood in `New` would keep reading that copy's `self` *and*
 its `users` map forever. `Subscribed` replaces `users` wholesale with a
 new map, so the captured copy would stay stuck on the empty one `New`
 made. The engine itself is `internal/complete` (`complete.md`).
+
+## Release notice
+
+`Options.UpdateNotice` is run once off the loop at `Init`; its line
+waits for the first backfill and lands under the MOTD. The check
+itself is `internal/update` (`update.md`).
