@@ -7,33 +7,28 @@ type envelope struct {
 	Name string `json:"name"`
 }
 
-// Message is a chat line: the one view of the message, meMessage,
+// Message is a chat line: one view of the message, meMessage,
 // slapMessage, serverMessage and directMessage frames, which gap
 // detection and the transcript treat as one thing. Check Name to tell
 // them apart. Message is server-rendered HTML; MessageRaw is the sender's
-// original text.
-//
-// It is hand-written and decoded straight off the wire rather than built
-// from the generated frame structs, because the spec under-declares id:
-// only message lists it, yet backfill rows are database copies that carry
-// id on every frame, and dedupe and gap detection key on it (a backfill
-// row without an ID is skipped). TestMessageMatchesSpec keeps every other
-// field tied to the generated frames.
+// original text. Decode builds it from the generated frame structs, so a
+// field a frame does not carry is left zero: only message has an ID or
+// IsSpoiler, and meMessage and serverMessage carry no user decoration.
 type Message struct {
-	Name        string   `json:"name"`
-	ChannelID   int64    `json:"channelID"`
-	ID          *int64   `json:"id"`
-	Message     string   `json:"message"`
-	MessageRaw  string   `json:"messageRaw"`
-	Mentions    []string `json:"mentions"`
-	IsSpoiler   bool     `json:"isSpoiler"`
-	IsAdmin     bool     `json:"isAdmin"`
-	IsChatMod   bool     `json:"isChatMod"`
-	UserIcon    string   `json:"userIcon"`
-	UserID      int64    `json:"userID"`
-	Username    string   `json:"username"`
-	UserPageURL string   `json:"userPageURL"`
-	ServerTime  int64    `json:"serverTime"`
+	Name        string
+	ChannelID   int64
+	ID          *int64
+	Message     string
+	MessageRaw  string
+	Mentions    []string
+	IsSpoiler   bool
+	IsAdmin     bool
+	IsChatMod   bool
+	UserIcon    string
+	UserID      int64
+	Username    string
+	UserPageURL string
+	ServerTime  int64
 }
 
 // Unknown is any frame this client does not (yet) understand, including
@@ -64,13 +59,45 @@ func Decode(data []byte) any {
 	if err := json.Unmarshal(data, &env); err != nil {
 		return Unknown{}
 	}
-	switch env.Name {
-	case ServerMessageFrameName, ServerMeMessageFrameName,
-		ServerSlapMessageFrameName, ServerServerMessageFrameName,
-		ServerDirectMessageFrameName:
-		return decodeAs[Message](data, env.Name)
+	return asMessage(decodeServerFrame(env.Name, data))
+}
+
+// asMessage folds the five chat-line frames into Message and passes every
+// other value through unchanged.
+func asMessage(v any) any {
+	switch f := v.(type) {
+	case ServerMessageFrame:
+		return Message{Name: f.Name, ChannelID: f.ChannelID, ID: f.ID,
+			Message: f.Message, MessageRaw: f.MessageRaw, Mentions: f.Mentions,
+			IsSpoiler: f.IsSpoiler, IsAdmin: f.IsAdmin, IsChatMod: f.IsChatMod,
+			UserIcon: f.UserIcon, UserID: f.UserID, Username: f.Username,
+			UserPageURL: f.UserPageURL, ServerTime: f.ServerTime}
+	case ServerMeMessageFrame:
+		return Message{Name: f.Name, ChannelID: f.ChannelID,
+			Message: f.Message, MessageRaw: f.MessageRaw, Mentions: f.Mentions,
+			UserID: f.UserID, Username: f.Username, ServerTime: f.ServerTime}
+	case ServerSlapMessageFrame:
+		return Message{Name: f.Name, ChannelID: f.ChannelID,
+			Message: f.Message, MessageRaw: f.MessageRaw, Mentions: f.Mentions,
+			IsAdmin: f.IsAdmin, IsChatMod: f.IsChatMod, UserIcon: f.UserIcon,
+			UserID: f.UserID, Username: f.Username, UserPageURL: f.UserPageURL,
+			ServerTime: f.ServerTime}
+	case ServerServerMessageFrame:
+		var channelID int64
+		if f.ChannelID != nil {
+			channelID = *f.ChannelID
+		}
+		return Message{Name: f.Name, ChannelID: channelID,
+			Message: f.Message, MessageRaw: f.MessageRaw,
+			ServerTime: f.ServerTime}
+	case ServerDirectMessageFrame:
+		return Message{Name: f.Name, ChannelID: f.ChannelID,
+			Message: f.Message, MessageRaw: f.MessageRaw,
+			IsAdmin: f.IsAdmin, IsChatMod: f.IsChatMod, UserIcon: f.UserIcon,
+			UserID: f.UserID, Username: f.Username, UserPageURL: f.UserPageURL,
+			ServerTime: f.ServerTime}
 	default:
-		return decodeServerFrame(env.Name, data)
+		return v
 	}
 }
 

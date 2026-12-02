@@ -34,8 +34,9 @@ check.
 - Every integer is `int64`; `number` is `float64`.
 - Optional numbers, booleans and objects are pointers: nil is absent,
   distinct from 0 or false (`kicked.channelID` absent means
-  server-wide; a backfilled `away` omits `isAway`). Optional strings
-  and arrays are plain values.
+  server-wide). Optional strings and arrays are plain values. The spec
+  is Zod's input shape, so a field with a default (`away.isAway`) is
+  optional there even though the server's output always carries it.
 - `subscribed.messageBuffer` is `[]json.RawMessage`; decode each row
   with `Decode`.
 
@@ -49,22 +50,21 @@ The asymmetry matters (ADR 0002):
 - `Decode` is **tolerant**: unknown names and undecodable payloads
   become `Unknown`, never an error, so old binaries survive protocol
   additions. A field whose type changes upstream makes its whole frame
-  `Unknown` until this binary is regenerated.
+  `Unknown` until this binary is regenerated; for a handshake frame
+  that is a silent hang, not an error (ADR 0010).
 
 Frames the CLI does not act on (`airhorn`, `messageEmbeds`,
 `playSoundEffect`, `playSoundboardTrigger`, `directTyping`) still decode
 to their types; the client forwards them and the UI ignores types it
 does not switch on.
 
-## `Message` is decoded directly
+## `Message` is a view
 
-`Message` is not built from the generated structs. The spec declares
-`id` only on `message`, but backfill rows are database copies that
-carry `id` on `meMessage`, `slapMessage` and `serverMessage` too, and
-the client's dedupe drops a backfill row without one.
-`TestMessageMatchesSpec` instead checks each `Message` field against
-the generated chat-line frames, so an upstream rename still fails a
-test after regeneration.
+`Decode` folds the five chat-line frames into `Message` from their
+generated structs. Fields a frame does not carry stay zero: only
+`message` has an `ID`, because the server parses every outbound frame
+through its schema and that strips undeclared keys, even from backfill
+rows whose database copies hold an id.
 
 ## The same drift contract in `internal/complete`
 

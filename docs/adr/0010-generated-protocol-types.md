@@ -62,15 +62,17 @@ discriminator.
 - `protocol.Message` stays hand-written: one view over the five frames
   that are a chat line (`message`, `meMessage`, `slapMessage`,
   `serverMessage`, `directMessage`), which gap detection and the
-  transcript treat as one thing. Every other frame reaches callers as
-  its generated type.
-- `Message` is decoded straight off the wire, not built from the
-  generated structs, because the spec under-declares `id`: only
-  `message` lists it, but backfill rows are database copies carrying
-  `id` on every frame, and a backfill row without one is dropped.
-  `TestMessageMatchesSpec` ties each of its other fields to a generated
-  frame instead. Declaring `id` on those frames upstream would let it
-  become a pure view.
+  transcript treat as one thing. `Decode` builds it from the generated
+  structs, so it cannot drift from them. Every other frame reaches
+  callers as its generated type.
+- Decoding now type-checks every field the spec declares, including
+  ones the CLI never reads, where the hand-ported structs declared only
+  what was used. If upstream retypes any field of `authenticated`,
+  `channelID` or `subscribed`, that frame becomes `Unknown` and the
+  session never finishes joining: it stays connected, kept alive by
+  pongs, with no error shown. The server validates every frame it sends
+  against these same schemas, so this needs an upstream type change
+  this binary predates; regenerating fixes it.
 - Frames the CLI does not use yet (`airhorn`, `messageEmbeds`,
   `playSoundEffect`, …) decode to typed values with no consumer, which
   the client ignores as it ignores `Unknown`.
