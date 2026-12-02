@@ -8,9 +8,11 @@ Nothing is downloaded or replaced; ADR 0011 has why.
 
 `cmd/ngchat` resolves its version first (`buildVersion`: the
 GoReleaser stamp, else a clean tag from `go install`'s build info,
-else `dev`). Only an `Eligible` version checks: a valid semver tag with
-no `+build` suffix and not a pseudo-version. `dev`, `(devel)`, a
-checkout build and a dirty tree never touch the network.
+else `dev`). Only an `Eligible` version checks: a full
+`vMAJOR.MINOR.PATCH` tag with no `+build` suffix and not a
+pseudo-version. `dev`, `(devel)`, a checkout build, a dirty tree and
+a GoReleaser snapshot (stamped `1.0.1-next`, no `v`; releases are
+stamped with `{{.Tag}}`) never touch the network.
 `NGCHAT_NO_UPDATE_CHECK` turns it off for anyone. `cmd/smoke` never
 checks.
 
@@ -24,9 +26,12 @@ The running version picks the channel. A prerelease (`-rc.N`) compares
 against prereleases and stable releases, so an rc tester hears of the
 next rc; a stable build only ever sees stable releases. That is why
 the check lists `/releases?per_page=30` instead of
-`/releases/latest`, which skips prereleases. Drafts and tags that are
-not clean semver are dropped, so nothing but `[0-9A-Za-z.-]` from the
-network can reach the screen.
+`/releases/latest`, which skips prereleases. A tag with a prerelease
+suffix counts as a prerelease even when GitHub's flag is off, so a
+release published by hand cannot offer an rc to a stable build.
+Drafts, shorthand tags (`v2`) and tags that are not clean semver are
+dropped, so nothing but `[0-9A-Za-z.-]` from the network can reach
+the screen.
 
 ## The cache
 

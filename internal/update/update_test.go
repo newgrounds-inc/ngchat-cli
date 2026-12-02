@@ -36,6 +36,8 @@ var releases = []release{
 	{TagName: "v1.0.0-rc.12", Prerelease: true},
 	{TagName: "v1.0.0"},
 	{TagName: "nightly"},
+	{TagName: "v1.1.1-rc.1"}, // an rc published without the flag
+	{TagName: "v2"},
 	{TagName: "v9.9.9\x1b[2J"},
 }
 
@@ -54,6 +56,8 @@ func TestNewer(t *testing.T) {
 		{"dev", ""},
 		{"v1.0.0-rc.12.0.20261202010203-abcdefabcdef", ""},
 		{"v1.0.0+dirty", ""},
+		{"1.0.0-rc.12", ""}, // an unprefixed stamp is a snapshot
+		{"v1", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.current, func(t *testing.T) {

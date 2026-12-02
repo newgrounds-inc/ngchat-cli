@@ -65,12 +65,14 @@ func New(current string) Checker {
 	return c
 }
 
-// Eligible reports whether current is a version that can be compared
-// against releases at all. "dev", a pseudo-version and a +dirty build
-// are local builds with no release to be behind.
-func Eligible(current string) bool {
-	return semver.IsValid(current) && semver.Build(current) == "" &&
-		!module.IsPseudoVersion(current)
+// Eligible reports whether v is a version that can be compared against
+// releases at all: a full vMAJOR.MINOR.PATCH tag. "dev", a GoReleaser
+// snapshot ("1.0.1-next", no v), a pseudo-version and a +dirty build
+// are local builds with no release to be behind; a shorthand like "v2"
+// is no release tag this project cuts.
+func Eligible(v string) bool {
+	return semver.IsValid(v) && semver.Canonical(v) == v &&
+		!module.IsPseudoVersion(v)
 }
 
 // Newer returns the newest release tag above current, or "" when there
@@ -163,7 +165,11 @@ func (c Checker) fetch(ctx context.Context, pre bool) (string, error) {
 	}
 	best := ""
 	for _, r := range list {
-		if r.Draft || (r.Prerelease && !pre) || !Eligible(r.TagName) {
+		// The tag decides the channel as well as GitHub's flag, so a
+		// release published by hand without the flag cannot offer an
+		// rc to a stable build.
+		isPre := r.Prerelease || semver.Prerelease(r.TagName) != ""
+		if r.Draft || (isPre && !pre) || !Eligible(r.TagName) {
 			continue
 		}
 		if best == "" || semver.Compare(r.TagName, best) > 0 {
