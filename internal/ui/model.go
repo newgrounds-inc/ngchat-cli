@@ -544,6 +544,15 @@ func (m *Model) handleEvent(e client.Event) {
 		m.pushEvent(render.Line(msg.Username)+" left", msg.ServerTime)
 		delete(m.typing, render.Line(msg.Username))
 	case protocol.ServerAwayFrame:
+		if e.Backfill {
+			// History only: the subscribed roster already holds the
+			// current away state, and a stored row has no isAway to
+			// update it with. Its text comes back in message.
+			if text := render.Text(msg.Message); text != "" {
+				m.pushEvent(text, msg.ServerTime)
+			}
+			break
+		}
 		u, known := m.users[msg.UserID]
 		if !known {
 			u = protocol.ServerSubscribedFrameUserListItem{UserID: msg.UserID, Username: msg.Username,

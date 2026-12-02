@@ -314,6 +314,39 @@ func TestRosterFollowsPresence(t *testing.T) {
 	}
 }
 
+// TestBackfilledAwayIsHistoryOnly: a stored away row comes back with its
+// text in message and no isAway, so it is shown but never touches the
+// roster, which the subscribe already set to the current state. A row for
+// someone no longer here must not add them either.
+func TestBackfilledAwayIsHistoryOnly(t *testing.T) {
+	m := newModel()
+	m.handleEvent(client.Event{Msg: protocol.ServerSubscribedFrame{UserList: []protocol.ServerSubscribedFrameUserListItem{
+		{UserID: 2, Username: "bob", IsAway: true, AwayMessage: "lunch"}}}})
+	tests := []struct {
+		name  string
+		frame protocol.ServerAwayFrame
+		want  string
+	}{
+		{"roster member", protocol.ServerAwayFrame{UserID: 2, Username: "bob",
+			Message: "bob has stepped away from chat: <i>lunch</i>", ServerTime: 2000},
+			"bob has stepped away from chat: lunch"},
+		{"departed user", protocol.ServerAwayFrame{UserID: 7, Username: "eve",
+			Message: "eve is back.", ServerTime: 3000},
+			"eve is back."},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			m.handleEvent(client.Event{Msg: tc.frame, Backfill: true})
+			if got := rowText(m, len(rows(m))-1); got != tc.want {
+				t.Errorf("row = %q, want %q", got, tc.want)
+			}
+			if len(m.users) != 1 || !m.users[2].IsAway || m.users[2].AwayMessage != "lunch" {
+				t.Errorf("backfill changed the roster: %+v", m.users)
+			}
+		})
+	}
+}
+
 func TestWhoListsSortedWithMarks(t *testing.T) {
 	m := newModel()
 	m.pushWho()
