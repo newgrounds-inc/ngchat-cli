@@ -18,15 +18,28 @@ user's browser out too.
 
 A failed mint is a `RenewalFailed` event, never fatal, because the
 deadline never moves: the server still closes the socket and the
-reconnect + backfill dedupe (`markSeen`, a 500-ID window) path takes
+reconnect + backfill dedupe (`markSeen`, a 500-line window) path takes
 over, as it did before renewal existed.
 
 ## Gap detection
 
 `Subscribed` carries ≤25 recent events, the only history a client ever
-gets. If a reconnect's backfill shares no IDs with what was already
+gets. If a reconnect's backfill shares no line with what was already
 displayed, `Event.Gap` is set and the loss is surfaced, not papered
 over. The buffer arrives newest-first and is reversed on replay.
+
+Every backfill row has its DB id, but only `message` frames carry it
+live: the server publishes `meMessage`, `slapMessage`, `serverMessage`
+and `away` before storing them. So `lineKey` matches `message` by id
+and the rest by kind, user, raw text and second, the web client's
+`entryKey` rule. The stored time is `DATETIME(0)`, whole seconds.
+MariaDB truncates on insert by default (checked against 11.8), but
+rounds under `sql_mode` `TIME_ROUND_FRACTIONAL`, so a backfill row also
+matches a live line one second earlier. A live line without an id is remembered but never
+dropped: its content key would also match a genuine repeat.
+`directMessage` is never stored, so it is never keyed. A backfilled
+`away` row has no `isAway`, so the UI shows its text and leaves the
+roster to `Subscribed`.
 
 ## Stop vs retry
 

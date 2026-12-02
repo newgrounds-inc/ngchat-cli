@@ -118,7 +118,7 @@ const (
 	// per-token attempt limit.
 	minRenewalSpacing    = 10 * time.Second
 	maxRenewalsPerMinute = 5
-	// dedupeWindow bounds the remembered message IDs used to collapse
+	// dedupeWindow bounds the remembered chat lines used to collapse
 	// reconnect backfill against what was already displayed.
 	dedupeWindow = 500
 	// maxFrameBytes caps one inbound frame. coder/websocket's default is
@@ -142,8 +142,8 @@ type Client struct {
 	conn      *websocket.Conn
 	channelID int64
 
-	seen      map[int64]struct{}
-	seenOrder []int64
+	seen      map[lineKey]struct{}
+	seenOrder []lineKey
 	everSaw   bool
 }
 
@@ -152,7 +152,7 @@ func New(cfg Config) *Client {
 	c := &Client{
 		cfg:    cfg,
 		events: make(chan Event, 64),
-		seen:   make(map[int64]struct{}),
+		seen:   make(map[lineKey]struct{}),
 		log:    cfg.Log,
 	}
 	if c.log == nil {
@@ -395,7 +395,7 @@ func (c *Client) session(ctx context.Context) (established bool, err error) {
 			if err := c.send(ctx, protocol.NewAuthenticate(token)); err != nil {
 				return established, err
 			}
-		case protocol.Message:
+		case protocol.Message, protocol.ServerAwayFrame:
 			if c.markSeen(msg) {
 				c.emit(ctx, Event{Msg: msg, State: StateOnline})
 			}
@@ -478,13 +478,14 @@ func (c *Client) session(ctx context.Context) (established bool, err error) {
 // gap when nothing overlaps what was already displayed.
 func (c *Client) deliverBackfill(ctx context.Context, sub protocol.ServerSubscribedFrame) {
 	overlap := false
-	var fresh []protocol.Message
+	var fresh []any
 	for _, raw := range sub.MessageBuffer {
-		msg, ok := protocol.Decode([]byte(raw)).(protocol.Message)
-		if !ok || msg.ID == nil {
+		msg := protocol.Decode([]byte(raw))
+		key, ok := keyOf(msg)
+		if !ok {
 			continue
 		}
-		if _, dup := c.seen[*msg.ID]; dup {
+		if c.shownLive(key) {
 			overlap = true
 			continue
 		}
@@ -505,17 +506,84 @@ func (c *Client) deliverBackfill(ctx context.Context, sub protocol.ServerSubscri
 	c.emit(ctx, Event{Msg: BackfillDone{}, State: StateOnline})
 }
 
-// markSeen records a message ID, reporting false for duplicates (the
-// hourly-reconnect backfill overlaps live traffic already shown).
-func (c *Client) markSeen(msg protocol.Message) bool {
-	if msg.ID == nil {
+// lineKey names one chat line so its backfill copy can be matched to the
+// live copy already shown. Only message frames carry their DB id live;
+// the server publishes meMessage, slapMessage, serverMessage and away
+// before storing them, so their live copy has no id while the backfill
+// copy does. Those are keyed by kind, author, raw text and whole second
+// instead, the rule the web client's entryKey uses (ngchat
+// chat_reducer.ts). Two distinct lines with the same author, kind and
+// text inside one second collapse to one key; that only loses a row the
+// reader saw half of, which beats re-showing every such line on each
+// reconnect.
+type lineKey struct {
+	kind   string
+	byID   bool
+	id     int64
+	second int64
+	userID int64
+	raw    string
+}
+
+// keyOf returns the dedupe key for a chat line, or false for anything
+// the backfill never replays (directMessage is not stored) or that is not
+// a chat line at all.
+func keyOf(v any) (lineKey, bool) {
+	switch m := v.(type) {
+	case protocol.Message:
+		if m.Name == "directMessage" {
+			return lineKey{}, false
+		}
+		if m.Name == "message" && m.ID != nil {
+			return lineKey{kind: m.Name, byID: true, id: *m.ID}, true
+		}
+		return lineKey{kind: m.Name, second: m.ServerTime / 1000,
+			userID: m.UserID, raw: m.MessageRaw}, true
+	case protocol.ServerAwayFrame:
+		// The live frame carries the text as awayMessageRaw; the stored
+		// row comes back with it in messageRaw.
+		raw := m.MessageRaw
+		if raw == "" {
+			raw = m.AwayMessageRaw
+		}
+		return lineKey{kind: m.Name, second: m.ServerTime / 1000,
+			userID: m.UserID, raw: raw}, true
+	}
+	return lineKey{}, false
+}
+
+// shownLive reports whether a backfill row's line was already shown.
+// The backfill time comes from a DATETIME(0) column, so it is whole
+// seconds. MariaDB truncates the live copy's milliseconds on insert, but
+// rounds them under sql_mode TIME_ROUND_FRACTIONAL, so the second before
+// counts too: a deployment's sql_mode is not something a client can see.
+func (c *Client) shownLive(k lineKey) bool {
+	if _, ok := c.seen[k]; ok {
 		return true
 	}
-	if _, dup := c.seen[*msg.ID]; dup {
+	if k.byID {
 		return false
 	}
-	c.seen[*msg.ID] = struct{}{}
-	c.seenOrder = append(c.seenOrder, *msg.ID)
+	k.second--
+	_, ok := c.seen[k]
+	return ok
+}
+
+// markSeen remembers a chat line so a later backfill can skip it, and
+// reports false for a message whose id was already seen (the
+// hourly-reconnect backfill overlaps live traffic already shown). A line
+// without an id is never reported as a duplicate: its content key
+// could match a genuine repeat sent in the same second.
+func (c *Client) markSeen(msg any) bool {
+	k, ok := keyOf(msg)
+	if !ok {
+		return true
+	}
+	if _, dup := c.seen[k]; dup {
+		return !k.byID
+	}
+	c.seen[k] = struct{}{}
+	c.seenOrder = append(c.seenOrder, k)
 	if len(c.seenOrder) > dedupeWindow {
 		delete(c.seen, c.seenOrder[0])
 		c.seenOrder = c.seenOrder[1:]

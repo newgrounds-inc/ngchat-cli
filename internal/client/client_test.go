@@ -60,16 +60,119 @@ func TestMarkSeenDeduplicates(t *testing.T) {
 	}
 }
 
-// TestMarkSeenNilIDAlwaysPasses: without an ID there is nothing to dedupe on,
-// so the message must display rather than be dropped as a false duplicate.
+// TestMarkSeenNilIDAlwaysPasses: a live line without an ID is keyed by its
+// content, which a genuine repeat in the same second shares, so it must
+// display rather than be dropped as a false duplicate. It still counts as
+// history for gap detection.
 func TestMarkSeenNilIDAlwaysPasses(t *testing.T) {
 	c := New(Config{})
-	m := protocol.Message{Name: "message"}
+	m := protocol.Message{Name: "meMessage", UserID: 1, MessageRaw: "waves",
+		ServerTime: 1_700_000_000_987}
 	if !c.markSeen(m) || !c.markSeen(m) {
-		t.Error("nil-ID messages must never be treated as duplicates")
+		t.Error("nil-ID lines must never be treated as duplicates")
 	}
-	if c.everSaw {
-		t.Error("a nil-ID message should not count as history for gap detection")
+	if !c.everSaw {
+		t.Error("a nil-ID line should count as history for gap detection")
+	}
+	if len(c.seenOrder) != 1 {
+		t.Errorf("remembered %d keys for one line, want 1", len(c.seenOrder))
+	}
+}
+
+// lineFrame builds a backfill row for a chat-line kind other than message.
+func lineFrame(name string, id, serverTime int64, raw string) json.RawMessage {
+	return json.RawMessage(fmt.Sprintf(
+		`{"name":%q,"id":%d,"channelID":1,"userID":1,"username":"bob",`+
+			`"message":%q,"messageRaw":%q,"serverTime":%d}`,
+		name, id, raw, raw, serverTime))
+}
+
+// TestDeliverBackfillMatchesLiveLinesWithoutIDs: only message frames carry
+// their ID live, so the backfill copy of any other kind is matched to its
+// live copy by kind, author, text and second. The stored time is whole
+// seconds, truncated or rounded from the live millisecond time.
+func TestDeliverBackfillMatchesLiveLinesWithoutIDs(t *testing.T) {
+	const live = int64(1_700_000_000_987)
+	liveMe := protocol.Message{Name: "meMessage", UserID: 1, MessageRaw: "waves",
+		ServerTime: live}
+	liveAway := protocol.ServerAwayFrame{Name: "away", UserID: 1,
+		AwayMessageRaw: "bob is back.", ServerTime: live}
+	tests := []struct {
+		name     string
+		seen     []any
+		buffer   []json.RawMessage
+		wantGap  bool
+		wantRows int
+	}{
+		{"first join shows a backfilled /me",
+			nil,
+			[]json.RawMessage{lineFrame("meMessage", 42, 1_700_000_000_000, "waves")},
+			false, 1},
+		{"stored time truncated",
+			[]any{liveMe},
+			[]json.RawMessage{lineFrame("meMessage", 42, 1_700_000_000_000, "waves")},
+			false, 0},
+		{"stored time rounded up",
+			[]any{liveMe},
+			[]json.RawMessage{lineFrame("meMessage", 42, 1_700_000_001_000, "waves")},
+			false, 0},
+		{"away row keyed by its stored messageRaw",
+			[]any{liveAway},
+			[]json.RawMessage{lineFrame("away", 43, 1_700_000_000_000, "bob is back.")},
+			false, 0},
+		{"different text is a new line",
+			[]any{liveMe},
+			[]json.RawMessage{lineFrame("meMessage", 42, 1_700_000_000_000, "nods")},
+			true, 1},
+		{"two seconds off is a new line",
+			[]any{liveMe},
+			[]json.RawMessage{lineFrame("meMessage", 42, 1_700_000_002_000, "waves")},
+			true, 1},
+		{"same text, other kind is a new line",
+			[]any{liveMe},
+			[]json.RawMessage{lineFrame("slapMessage", 42, 1_700_000_000_000, "waves")},
+			true, 1},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			c := New(Config{})
+			for _, m := range tc.seen {
+				c.markSeen(m)
+			}
+			c.deliverBackfill(context.Background(),
+				protocol.ServerSubscribedFrame{ChannelID: 1, MessageBuffer: tc.buffer})
+			events := drain(c)
+			if events[0].Gap != tc.wantGap {
+				t.Errorf("Gap = %v, want %v", events[0].Gap, tc.wantGap)
+			}
+			var replayed int
+			for _, e := range events {
+				if e.Backfill {
+					replayed++
+				}
+			}
+			if replayed != tc.wantRows {
+				t.Errorf("replayed %d rows, want %d", replayed, tc.wantRows)
+			}
+		})
+	}
+}
+
+// TestBackfillReplayIsRemembered: a row first seen in a backfill must be
+// skipped by the next one, or every reconnect re-shows the whole buffer.
+func TestBackfillReplayIsRemembered(t *testing.T) {
+	c := New(Config{})
+	sub := protocol.ServerSubscribedFrame{ChannelID: 1, MessageBuffer: []json.RawMessage{
+		lineFrame("serverMessage", 5, 1_700_000_000_000, "restarting"),
+		lineFrame("away", 4, 1_700_000_000_000, "bob is back."),
+	}}
+	c.deliverBackfill(context.Background(), sub)
+	drain(c)
+	c.deliverBackfill(context.Background(), sub)
+	for _, e := range drain(c) {
+		if e.Backfill || e.Gap {
+			t.Fatalf("second replay emitted %+v", e)
+		}
 	}
 }
 
