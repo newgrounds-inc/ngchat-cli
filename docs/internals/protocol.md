@@ -61,10 +61,11 @@ does not switch on.
 ## `Message` is a view
 
 `Decode` folds the five chat-line frames into `Message` from their
-generated structs. Fields a frame does not carry stay zero: only
-`message` has an `ID`, because the server parses every outbound frame
-through its schema and that strips undeclared keys, even from backfill
-rows whose database copies hold an id.
+generated structs. Fields a frame does not carry stay zero. Every
+backfill row has an `ID`, but live only `message` does: the server
+publishes `meMessage`, `slapMessage`, `serverMessage` and `away` before
+storing them. `directMessage` is never stored, so it never has one.
+The client's dedupe is shaped by this (`docs/internals/client.md`).
 
 ## The same drift contract in `internal/complete`
 

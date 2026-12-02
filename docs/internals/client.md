@@ -35,8 +35,9 @@ and the rest by kind, user, raw text and second, the web client's
 `entryKey` rule. The stored time is `DATETIME(0)`, whole seconds.
 MariaDB truncates on insert by default (checked against 11.8), but
 rounds under `sql_mode` `TIME_ROUND_FRACTIONAL`, so a backfill row also
-matches a live line one second earlier. A live line without an id is remembered but never
-dropped: its content key would also match a genuine repeat.
+matches a live line one second earlier. A live line without an id is
+remembered but never dropped: its content key would also match a
+genuine repeat.
 `directMessage` is never stored, so it is never keyed. A backfilled
 `away` row has no `isAway`, so the UI shows its text and leaves the
 roster to `Subscribed`.

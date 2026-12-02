@@ -56,8 +56,8 @@ ever receives. There is no history API.
 _Avoid_: scrollback, history
 
 **Gap**:
-A reconnect whose backfill buffer shares no message IDs with what was
-already displayed: history was lost and is accepted as lost.
+A reconnect whose backfill buffer shares no line with what was already
+displayed: history was lost and is accepted as lost.
 
 **Heartbeat**:
 The application-level ping/pong keeping the socket alive; the server
