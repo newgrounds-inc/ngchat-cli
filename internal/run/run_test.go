@@ -76,6 +76,8 @@ func TestPrepare(t *testing.T) {
 		wantSeeded string // cookie header seeded, "" for none
 		wantJar    string // remember value set, "" for none
 		wantNotice string // substring of Notices, "" for nothing
+		debug      bool   // Options.Debug
+		notNotice  string // substring Notices must not contain
 	}{
 		{
 			name:       "env header wins over the store",
@@ -145,7 +147,19 @@ func TestPrepare(t *testing.T) {
 			wantSource: FromLogin,
 			wantLoads:  1,
 			wantLogin:  1,
-			wantNotice: "ngchat: OS keyring unavailable: no secret service; logging in again",
+			wantNotice: "ngchat: couldn't reach the OS keyring, so please log in\n",
+			notNotice:  "again",
+		},
+		{
+			name:       "debug keeps the raw keyring error",
+			env:        Env{WSURL: DefaultWSURL},
+			store:      fakeStore{loadErr: unavailable},
+			login:      true,
+			debug:      true,
+			wantSource: FromLogin,
+			wantLoads:  1,
+			wantLogin:  1,
+			wantNotice: "please log in (OS keyring unavailable: no secret service)",
 		},
 		{
 			name:      "fallback failure propagates",
@@ -203,7 +217,8 @@ func TestPrepare(t *testing.T) {
 			store, site := tc.store, newFakeSite(t)
 			var notices bytes.Buffer
 			logins := 0
-			opts := Options{Env: tc.env, Store: &store, Site: site, Notices: &notices}
+			opts := Options{Env: tc.env, Store: &store, Site: site,
+				Notices: &notices, Debug: tc.debug}
 			if tc.login {
 				opts.Login = func(context.Context) error {
 					logins++
@@ -241,6 +256,9 @@ func TestPrepare(t *testing.T) {
 			}
 			if tc.wantNotice != "" && !strings.Contains(notices.String(), tc.wantNotice) {
 				t.Errorf("notices = %q, want them to mention %q", notices.String(), tc.wantNotice)
+			}
+			if tc.notNotice != "" && strings.Contains(notices.String(), tc.notNotice) {
+				t.Errorf("notices = %q, must not mention %q", notices.String(), tc.notNotice)
 			}
 		})
 	}

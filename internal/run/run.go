@@ -192,6 +192,11 @@ type Options struct {
 	// removed v0.1 slot, a keyring that could not be read. nil discards
 	// them. Never a secret.
 	Notices io.Writer
+	// Debug appends the store's raw error to the keyring notice. Off,
+	// the notice is plain English: the raw text is a D-Bus or Keychain
+	// message that means nothing to someone running ngchat for the
+	// first time, and is only worth showing to someone filing a report.
+	Debug bool
 }
 
 // Prepare gets the jar into a state that can mint, in this order:
@@ -240,12 +245,29 @@ func Prepare(ctx context.Context, o Options) (Source, error) {
 		return 0, fmt.Errorf("%w: %w", ErrNoCredential, err)
 	}
 	if errors.Is(err, auth.ErrKeyringUnavailable) {
-		fmt.Fprintln(o.Notices, notice, err.Error()+"; logging in again")
+		keyringNotice(o.Notices, err, o.Debug)
 	}
 	if err := o.Login(ctx); err != nil {
 		return 0, err
 	}
 	return FromLogin, nil
+}
+
+// keyringNotice explains the login prompt that follows a keyring that
+// gave no answer. It never says "again": the file had nothing and the
+// keyring could not be read, so there is no knowing whether this
+// machine ever held a login, and the common case is a first run on a
+// box with no Secret Service. "Couldn't reach" rather than "no keyring"
+// because a locked or denied keyring lands here too. It promises
+// nothing about where the login goes: Save tries the keyring first,
+// which may accept the write it refused to read, and when it falls
+// back the store says so itself, with the path.
+func keyringNotice(w io.Writer, err error, debug bool) {
+	msg := "couldn't reach the OS keyring, so please log in"
+	if debug {
+		msg += " (" + err.Error() + ")"
+	}
+	fmt.Fprintln(w, notice, msg)
 }
 
 // ClientConfig is the client.Config both binaries run: the chat URL and

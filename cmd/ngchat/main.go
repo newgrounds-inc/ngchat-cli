@@ -118,7 +118,7 @@ func main() {
 		opening = nil
 	}
 	if _, err := run.Prepare(ctx, run.Options{
-		Env: env, Store: store, Site: site, Notices: os.Stderr,
+		Env: env, Store: store, Site: site, Notices: os.Stderr, Debug: *debug,
 		// The login leaves the jar authenticated, so the first mint
 		// needs no further setup.
 		Login: func(ctx context.Context) error {

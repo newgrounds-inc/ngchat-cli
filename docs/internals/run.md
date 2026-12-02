@@ -37,8 +37,14 @@ and routing cookie from `Env`, the one `Channel`, a
 `ErrNotFound` and `ErrKeyringUnavailable` from `Load` both mean "log
 in": there is nothing usable this run, and a fresh login lands in the
 file, which `Load` reads first from then on (`docs/internals/auth.md`).
-The keyring case gets a notice naming the cause; the not-found case is
-silent, since the login prompt is the message.
+The keyring case gets a plain-English notice asking for a login, with
+no promise of where it lands: `Save` tries the keyring first, and the
+store names the file's path itself when it falls back to it; the
+not-found case is silent, since the login prompt is the message. The
+notice never says "again": nothing in the file and an unread keyring
+cannot tell a first run from a returning one. The raw store error, a
+D-Bus or Keychain message, is appended only under `Options.Debug`
+(`-debug` in the TUI).
 
 What "log in" does is the caller's: `Options.Login` runs it, and must
 leave the jar authenticated (`auth.Login` does). The TUI passes its
