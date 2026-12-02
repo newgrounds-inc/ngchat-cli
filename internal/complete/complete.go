@@ -48,12 +48,22 @@ type Source interface {
 	Candidates(term string) []Candidate
 }
 
-// MaxCandidates caps how many candidates a Result carries. The UI shows
-// at most 5 at once and scrolls the rest into view, so 10 is room for
-// two screenfuls without the list needing to re-query as the user
-// scrolls past what a slower source (a future network lookup) already
-// returned.
+// MaxCandidates caps how many candidates a Result carries, except from
+// a Whole source. The UI shows at most 5 at once and scrolls the rest
+// into view, so 10 is room for two screenfuls without the list needing
+// to re-query as the user scrolls past what a slower source (a future
+// network lookup) already returned.
 const MaxCandidates = 10
+
+// Whole is a Source whose every candidate stays reachable: Engine
+// skips MaxCandidates for it. For a short, fixed list a reader scans
+// whole (the command table), where a cap leaves most of it unreachable
+// until a letter is typed and makes the UI's "+N more" undercount.
+type Whole interface {
+	Source
+	// Whole is a marker; it is never called.
+	Whole()
+}
 
 // Result is one open completion: which source won, the span of the
 // line it owns, and the candidates to show for it.
@@ -64,8 +74,9 @@ type Result struct {
 	// replaces on accept. End is always the cursor offset passed to
 	// Complete, not necessarily line's length.
 	Start, End int
-	// Candidates is 1..MaxCandidates, in display order. Complete never
-	// returns a Result with zero candidates — see its doc comment.
+	// Candidates is 1..MaxCandidates (any number for a Whole source),
+	// in display order. Complete never returns a Result with zero
+	// candidates — see its doc comment.
 	Candidates []Candidate
 }
 
@@ -92,7 +103,8 @@ type Engine struct {
 // earlier one by accident. It reports ok=false when no source matches,
 // when the winning span is the one Dismiss last closed (and the trigger
 // has not moved since), or when the winner has zero candidates: a list
-// never opens empty. Candidates beyond MaxCandidates are dropped.
+// never opens empty. Candidates beyond MaxCandidates are dropped,
+// unless the source is Whole.
 //
 // A no-match, or a match whose {source, start} differs from the
 // dismissed span, clears the dismissal — so a new trigger elsewhere in
@@ -120,7 +132,7 @@ func (e *Engine) Complete(line string, cursor int, sources []Source) (Result, bo
 		if len(candidates) == 0 {
 			return Result{}, false
 		}
-		if len(candidates) > MaxCandidates {
+		if _, whole := s.(Whole); !whole && len(candidates) > MaxCandidates {
 			candidates = candidates[:MaxCandidates]
 		}
 		return Result{Source: s.Name(), Start: start, End: cursor,

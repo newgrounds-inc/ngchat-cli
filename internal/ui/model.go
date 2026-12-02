@@ -995,7 +995,10 @@ func (m *Model) recompute() {
 // whether it did: ctrl+c and every key besides the ones below report
 // false so the caller falls through to its own handling (ctrl+c must
 // still quit with a list open). Navigation and dismissal never touch
-// the network; only accept does, and never sends the line itself.
+// the network; accept sends a typing notice and never the line itself.
+// The one exception is enter on a line that already ends in the
+// highlighted candidate (spanComplete): there is nothing left to
+// accept, so the list closes and enter falls through to send.
 func (m *Model) updateCompletion(msg tea.KeyPressMsg) bool {
 	cs := m.completion
 	switch msg.String() {
@@ -1013,6 +1016,15 @@ func (m *Model) updateCompletion(msg tea.KeyPressMsg) bool {
 		m.cycleCompletion(-1)
 		return true
 	case "enter":
+		if want, ok := m.spanComplete(); ok {
+			// The candidate's own spelling goes out, as accept would
+			// have written it: "/HELP" sends as "/help". Same length,
+			// so no CharLimit check is needed.
+			m.spliceValue(cs.res.Start, cs.end, want)
+			m.completion = nil
+			m.relayout()
+			return false
+		}
 		m.acceptCompletion()
 		return true
 	case "esc":
@@ -1022,6 +1034,26 @@ func (m *Model) updateCompletion(msg tea.KeyPressMsg) bool {
 		return true
 	}
 	return false
+}
+
+// spanComplete reports whether the open span already spells the
+// highlighted candidate (its trailing space aside, case ignored) and
+// ends the line, returning the candidate's own spelling when it does.
+// Without it, "/who" + enter only accepted the one-row list, adding a
+// space, and a second enter was needed to run it. Only
+// at the end of the line, since a span mid-line is still being edited
+// around and enter there should not send what follows. Never after a
+// no-list preview: the preview wrote the candidate into the line, so
+// the span spells it without the user having typed it, and enter there
+// is the accept the preview was waiting for.
+func (m *Model) spanComplete() (string, bool) {
+	cs := m.completion
+	v := m.input.Value()
+	if cs.previewed || cs.end != len(v) || cs.res.Start > cs.end {
+		return "", false
+	}
+	want := strings.TrimRight(cs.res.Candidates[cs.index].Insert, " ")
+	return want, strings.EqualFold(v[cs.res.Start:cs.end], want)
 }
 
 // cycleCompletion moves the highlight by delta with wrap, keeping it

@@ -1,6 +1,9 @@
 package complete
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 // TestCommandsMatch ports the whole-line trigger cases the spec calls
 // out: the command list only opens while "/" is the first character of
@@ -142,18 +145,19 @@ func equalStrings(a, b []string) bool {
 	return true
 }
 
-// TestCommandsBareSlashListsEverythingAlphabetical checks the "/"
-// case: every command the viewer may use, alphabetical, with the cap
-// left to Engine.Complete rather than Commands itself.
-func TestCommandsBareSlashListsEverythingAlphabetical(t *testing.T) {
+// TestCommandsBareSlashListsEverything checks the "/" case: every
+// command the viewer may use, everyday ones first and the rest
+// alphabetical, with no cap even through Engine.Complete.
+func TestCommandsBareSlashListsEverything(t *testing.T) {
 	admin := Commands{Viewer: viewerFunc(AccessAdmin)}
 	got := commandNames(admin.Candidates(""))
 	if len(got) != len(CommandTable) {
 		t.Fatalf("Candidates(\"\") count = %d, want %d", len(got), len(CommandTable))
 	}
-	wantFirst := []string{"/ah (airhorn)", "/alts", "/away (a)"}
-	if !equalStrings(got[:3], wantFirst) {
-		t.Errorf("Candidates(\"\") first three = %v, want %v", got[:3], wantFirst)
+	wantFirst := []string{"/help (h)", "/who", "/me", "/away (a)", "/back (ba)",
+		"/ah (airhorn)", "/alts"}
+	if !equalStrings(got[:len(wantFirst)], wantFirst) {
+		t.Errorf("Candidates(\"\") first = %v, want %v", got[:len(wantFirst)], wantFirst)
 	}
 
 	var e Engine
@@ -161,29 +165,21 @@ func TestCommandsBareSlashListsEverythingAlphabetical(t *testing.T) {
 	if !ok {
 		t.Fatal("Engine.Complete(\"/\") did not open")
 	}
-	if len(res.Candidates) != MaxCandidates {
-		t.Errorf("Engine.Complete(\"/\") candidates = %d, want the %d cap",
-			len(res.Candidates), MaxCandidates)
+	if len(res.Candidates) != len(CommandTable) {
+		t.Errorf("Engine.Complete(\"/\") candidates = %d, want all %d",
+			len(res.Candidates), len(CommandTable))
 	}
 
-	// CommandTable declares /who after /yippee (appended, not
-	// interleaved alphabetically), so this only holds if Candidates
-	// actually sorts its filtered result rather than relying on the
-	// table's own order. AccessAll excludes /unban (mod-only), so
-	// /table/r and /yippee are /who's immediate alphabetical
-	// neighbors once the mod-only rows are filtered out.
+	// CommandTable declares /who after /yippee and /help mid-table, so
+	// this only holds if Candidates sorts its filtered result rather
+	// than relying on the table's own order. AccessAll excludes the
+	// mod-only rows, so the tail after the everyday block is the rest
+	// of the everyone-tier commands, alphabetical.
 	all := commandNames(Commands{Viewer: viewerFunc(AccessAll)}.Candidates(""))
-	whoIdx := -1
-	for i, n := range all {
-		if n == "/who" {
-			whoIdx = i
-			break
-		}
-	}
-	if whoIdx <= 0 || whoIdx >= len(all)-1 ||
-		all[whoIdx-1] != "/table/r" || all[whoIdx+1] != "/yippee" {
-		t.Fatalf("AccessAll order around /who = %v, want ...,/table/r,/who,/yippee,...",
-			all)
+	rest := all[len(everyday):]
+	if !slices.IsSorted(rest) || slices.Contains(rest, "/who") {
+		t.Fatalf("AccessAll order after the everyday block = %v, want "+
+			"alphabetical without /who", rest)
 	}
 }
 

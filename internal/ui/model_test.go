@@ -1171,6 +1171,52 @@ func TestCompletionEnterNeverSends(t *testing.T) {
 	}
 }
 
+// TestCompletionEnterOnCompleteSpanSends: a line that already ends in
+// the highlighted candidate has nothing left to accept, so one enter
+// runs it, while a partial span or one mid-line still only accepts.
+func TestCompletionEnterOnCompleteSpanSends(t *testing.T) {
+	tests := []struct {
+		name     string
+		typed    string
+		left     int // cursor moves left before enter
+		wantSent []string
+		wantRows int
+		wantLine string
+	}{
+		{"command", "/help", 0, []string{"/help"}, 0, ""},
+		{"command, any case", "/HELP", 0, []string{"/help"}, 0, ""},
+		{"local command", "/who", 0, nil, 1, ""},
+		{"mention at the end", "hi @alice", 0, []string{"hi @alice"}, 0, ""},
+		{"partial span accepts", "/hel", 0, nil, 0, "/help "},
+		{"cursor mid-line accepts", "@alice x", 2, nil, 0, "@alice  x"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			m, conn := completionModel()
+			m.sources = append(m.sources,
+				complete.Commands{Viewer: func() complete.Access { return complete.AccessAll }})
+			m = sized(m, 80, 24)
+			m = typeText(m, tc.typed)
+			for range tc.left {
+				m = press(m, tea.KeyPressMsg{Code: tea.KeyLeft})
+			}
+			if m.completion == nil && tc.left == 0 {
+				t.Fatalf("no list open for %q", tc.typed)
+			}
+			m = keyEnterC(m)
+			if !slices.Equal(conn.sent, tc.wantSent) {
+				t.Errorf("sent %q, want %q", conn.sent, tc.wantSent)
+			}
+			if n := len(rows(m)); n != tc.wantRows {
+				t.Errorf("transcript rows = %d, want %d", n, tc.wantRows)
+			}
+			if got := m.input.Value(); got != tc.wantLine {
+				t.Errorf("line = %q, want %q", got, tc.wantLine)
+			}
+		})
+	}
+}
+
 // TestCompletionResizesViewport walks the viewport height through
 // opening with 2 candidates, widening to 7 (5 shown), and closing,
 // matching layout's h-3-(n+1) formula at 80x24 (closed: h-3=21).

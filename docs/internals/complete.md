@@ -27,7 +27,13 @@ trigger moves or stops matching.
 then substring, then subsequence, alphabetical within a tier) every
 source but `Commands` uses. Commands keep the web's own
 prefix-plus-alias rule instead (ADR 0006), since that one was never
-fuzzy upstream.
+fuzzy upstream. Their order is not the web's: the `everyday` commands
+(`/help`, `/who`, `/me`, `/away`, `/back`) lead, then the rest
+alphabetically, so a bare `/` opens on what most people want.
+
+`MaxCandidates` (10) caps every source but a `Whole` one. `Commands`
+is `Whole`: capped, a bare `/` never reached `/help` or `/who`, and
+the UI's `+N more` counted only what survived the cap.
 
 The command table, the emote list and the emoji catalog are hand- or
 generator-reconciled against upstream; see `protocol.md`.
@@ -52,10 +58,14 @@ hiding a command here only keeps the list from advertising a dead end.
 to read fresh. Its trigger needs whitespace or the line start
 immediately before `ng`/`tf` (RE2 has no lookbehind, so a leading
 `(?:^|\s)` stands in for upstream's `(?<= |^)`), which is what keeps
-`@ngfoo` a mention rather than an emote. A `*` typed in the term is
-stripped before ranking rather than given wildcard semantics of its
-own: the shared `Rank`'s subsequence tier already treats the gap as
-"anything", the same approximation upstream's fuzzysort gives it.
+`@ngfoo` a mention rather than an emote. Upstream needs four
+characters; here a three-character token opens the list when some
+shortcode starts with it (`emotePrefix3`, case-folded), so `nga` hints
+at the list while `ngl` and `tfw` stay ordinary words. A `*` typed in
+the term is stripped before ranking rather than given wildcard
+semantics of its own: the shared `Rank`'s subsequence tier already
+treats the gap as "anything", the same approximation upstream's
+fuzzysort gives it.
 
 **`Emoji` (phase 4)** is the same shape as `Emotes`, over
 `emojiCatalog` (`[]emoji{Name, Glyph}`) instead of `emoteCodes`. Its

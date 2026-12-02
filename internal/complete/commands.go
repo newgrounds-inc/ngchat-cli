@@ -2,6 +2,7 @@ package complete
 
 import (
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -140,6 +141,25 @@ type Commands struct {
 // Name identifies the command source for Engine's sticky dismiss.
 func (Commands) Name() string { return "command" }
 
+// Whole marks the command list as exempt from MaxCandidates: at 30-odd
+// rows it is short enough to scroll, and a bare "/" capped at 10 never
+// reached /help or /who.
+func (Commands) Whole() {}
+
+// everyday is the commands most people use, listed first in this order
+// so a bare "/" opens on them rather than on /ah and /alts. Everything
+// else follows alphabetically.
+var everyday = []string{"/help", "/who", "/me", "/away", "/back"}
+
+// commandRank orders everyday commands ahead of the rest, by their
+// place in everyday; every other command ranks len(everyday).
+func commandRank(name string) int {
+	if i := slices.Index(everyday, name); i >= 0 {
+		return i
+	}
+	return len(everyday)
+}
+
 // Match reports the span of an open command line, per commandTrigger.
 // The whole line up to the cursor must be the trigger (start is always
 // 0), which is what keeps "/x y" mid-line from opening a list once a
@@ -169,10 +189,10 @@ func (c Commands) Match(line string, cursor int) (start int, term string, ok boo
 // matched, case-insensitively, as a prefix of the command's name or of
 // "/" plus any alias. A term the trigger's character class produced
 // cannot make regexp.Compile fail, but a nil result rather than a
-// panic is returned if it ever does. The result is sorted by Name
+// panic is returned if it ever does. The matching is upstream's; the
+// order is not: everyday commands come first, then the rest by Name
 // (plain string order, which is what upstream's localeCompare gives
-// for these ASCII names) and is not capped here; Engine.Complete caps
-// at MaxCandidates.
+// for these ASCII names). Nothing is capped (Commands is Whole).
 func (c Commands) Candidates(term string) []Candidate {
 	pieces := strings.Split(term, "*")
 	for i, p := range pieces {
@@ -199,7 +219,13 @@ func (c Commands) Candidates(term string) []Candidate {
 			}
 		}
 	}
-	sort.Slice(matched, func(i, j int) bool { return matched[i].Name < matched[j].Name })
+	sort.Slice(matched, func(i, j int) bool {
+		ri, rj := commandRank(matched[i].Name), commandRank(matched[j].Name)
+		if ri != rj {
+			return ri < rj
+		}
+		return matched[i].Name < matched[j].Name
+	})
 	out := make([]Candidate, len(matched))
 	for i, cmd := range matched {
 		label := cmd.Name

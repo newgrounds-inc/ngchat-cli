@@ -173,8 +173,13 @@ screen or a reconnect loop.
 - [ ] `esc` does nothing (it used to quit).
 - [ ] MOTD renders once below the backfill on join, and is not
       repeated after a reconnect unless the server changed it.
-- [ ] `/` alone lists every command you may use, alphabetical, each
-      with its description dimmed.
+- [ ] `/` alone lists every command you may use, `/help`, `/who`,
+      `/me`, `/away`, `/back` first and the rest alphabetical, each
+      with its description dimmed; the header's `+N more` counts all
+      of them.
+- [ ] `/who` + `enter` runs it on one press (the list closes and the
+      roster prints); so does `/help`. `/hel` + `enter` only completes
+      to `/help `.
 - [ ] `/k` as a regular user shows nothing.
 - [ ] Accepting a candidate matched by an alias (e.g. `airhorn` for
       `/ah`) inserts the full canonical name, never the alias.
@@ -186,7 +191,8 @@ screen or a reconnect loop.
 - [ ] Typing `ngaho` opens the emote list with `ngaHoldup` first;
       `enter` accepts it, leaving `ngaHoldup ` in the line with no
       other delimiter.
-- [ ] An ordinary word like `ngl` opens nothing.
+- [ ] `nga` opens the emote list at three characters; ordinary words
+      like `ngl` and `tfw`, which no emote starts with, open nothing.
 - [ ] `esc` on a word that opened the emote list keeps it quiet while
       you keep typing the same word, and it opens again on the next
       new word.

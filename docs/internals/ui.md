@@ -42,6 +42,11 @@ The art and effect themselves are `internal/splash` (`splash.md`).
 While it is open, `tab`, `shift+tab` and the up/down arrows cycle and
 `enter`/`esc` accept or dismiss without recomputing, so the candidate
 set cannot change out from under the highlighted index mid-navigation.
+One exception: `enter` on a line that already ends in the highlighted
+candidate (`spanComplete`) closes the list and sends, so `/who` runs on
+one press. It writes the candidate's spelling first (`/HELP` sends as
+`/help`), and never fires after a no-list preview, which put the
+candidate there without the user typing it.
 Every other key falls through to the input and recomputes after
 (left/right move the cursor as usual).
 

@@ -6,15 +6,29 @@ import (
 )
 
 // emoteTrigger is upstream's dank-meme regex
-// (strategies/dank_meme_strategy.tsx), ported with one necessary
-// change: RE2 has no lookbehind, so the leading non-capturing
-// `(?:^|\s)` stands in for upstream's `(?<= |^)`. Both prefixes need a
-// trailing character or two before firing so ordinary words survive:
-// "tf" needs two ("tf", "tfw" stay typeable), "ng?" needs one ("ngl"
-// stays typeable, "ngaK" still completes). The whole match, not a
-// capture group, is the term: the group only carries the byte offset
-// where it starts, which is what a leading "\s" would otherwise shift.
-var emoteTrigger = regexp.MustCompile(`(?i)(?:^|\s)(ng[a-z*][0-9a-z*]+|tf[0-9a-z*]{2,})$`)
+// (strategies/dank_meme_strategy.tsx), ported with two changes. RE2
+// has no lookbehind, so the leading non-capturing `(?:^|\s)` stands in
+// for upstream's `(?<= |^)`. And upstream needs four characters ("ng"
+// or "tf" plus two) before it fires, so "nga" showed nothing and gave
+// no hint the list existed; here three will do, but only when some
+// shortcode starts with them (emotePrefix3), which keeps ordinary words
+// like "ngl" and "tfw" typeable without a list opening under them.
+// The whole match, not a capture group, is the term: the group only
+// carries the byte offset where it starts, which is what a leading
+// "\s" would otherwise shift.
+var emoteTrigger = regexp.MustCompile(`(?i)(?:^|\s)(ng[a-z*][0-9a-z*]*|tf[0-9a-z*]+)$`)
+
+// emotePrefix3 is the lowercase three-character prefixes of
+// emoteCodes: a three-character token opens the list only if it is one.
+var emotePrefix3 = func() map[string]bool {
+	m := map[string]bool{}
+	for _, code := range emoteCodes {
+		if len(code) >= 3 {
+			m[strings.ToLower(code[:3])] = true
+		}
+	}
+	return m
+}()
 
 // Emotes completes NG emote ("dank meme") shortcodes from emoteCodes,
 // the embedded list internal/complete/gen writes from the upstream
@@ -39,7 +53,11 @@ func (Emotes) Match(line string, cursor int) (start int, term string, ok bool) {
 	if loc == nil {
 		return 0, "", false
 	}
-	return loc[2], head[loc[2]:loc[3]], true
+	term = head[loc[2]:loc[3]]
+	if len(term) == 3 && !emotePrefix3[strings.ToLower(term)] {
+		return 0, "", false
+	}
+	return loc[2], term, true
 }
 
 // Candidates ranks emoteCodes against term with a "*" in term treated

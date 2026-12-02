@@ -22,10 +22,15 @@ func TestEmotesMatch(t *testing.T) {
 		{"shortest real ng name", "ngaK", 0, "ngaK", true},
 		{"shortest real tf name", "tfPls", 0, "tfPls", true},
 		{"bare ng", "ng", 0, "", false},
-		{"nga alone", "nga", 0, "", false},
+		// Three characters open the list only on a real prefix, so
+		// the words "ngl" and "tfw" never do.
+		{"nga alone", "nga", 0, "nga", true},
+		{"NGC uppercase", "NGC", 0, "NGC", true},
+		{"tfs alone", "hi tfs", 3, "tfs", true},
 		{"ngl alone", "ngl", 0, "", false},
 		{"bare tf", "tf", 0, "", false},
 		{"tfw alone", "tfw", 0, "", false},
+		{"ng* alone", "ng*", 0, "", false},
 		{"hey tf", "hey tf", 0, "", false},
 		{"mid-word never matches", "wtfBedn", 0, "", false},
 		{"no whitespace before token", "@ngfoo", 0, "", false},
