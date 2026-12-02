@@ -35,11 +35,12 @@ and routing cookie from `Env`, the one `Channel`, a
 ## The login fallback
 
 `ErrNotFound` and `ErrKeyringUnavailable` from `Load` both mean "log
-in": there is nothing usable this run, and a fresh login lands in the
-file, which `Load` reads first from then on (`docs/internals/auth.md`).
-The keyring case gets a plain-English notice asking for a login, with
-no promise of where it lands: `Save` tries the keyring first, and the
-store names the file's path itself when it falls back to it; the
+in": there is nothing usable this run. The fresh login is saved like
+any other: `Save` tries the keyring first and falls back to the file,
+naming its path when it does (`docs/internals/auth.md`). A box with no
+keyring therefore logs in once and reads the file from then on; a
+keyring that takes the write but fails the next read asks again. The keyring case gets a plain-English
+notice asking for a login, with no promise of where it lands; the
 not-found case is silent, since the login prompt is the message. The
 notice never says "again": nothing in the file and an unread keyring
 cannot tell a first run from a returning one. The raw store error, a

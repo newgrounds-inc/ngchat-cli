@@ -210,8 +210,9 @@ type Options struct {
 //     when there is none Options.Login runs.
 //
 // A keyring that gave no answer counts as "log in": whatever it holds
-// cannot be used this run, and a fresh login lands in the file, which
-// the store reads first from then on. Any other store error propagates.
+// cannot be used this run. The fresh login goes to the keyring if it
+// takes the write, else to the file, which the store reads first. Any
+// other store error propagates.
 func Prepare(ctx context.Context, o Options) (Source, error) {
 	if o.Notices == nil {
 		o.Notices = io.Discard
