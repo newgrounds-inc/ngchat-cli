@@ -2,7 +2,6 @@ package ui
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -78,7 +77,7 @@ func TestHandleEventGapMarker(t *testing.T) {
 
 func TestHandleEventAuthenticatedSetsSelf(t *testing.T) {
 	m := newModel()
-	m.handleEvent(client.Event{Msg: protocol.Authenticated{Username: "bob"}})
+	m.handleEvent(client.Event{Msg: protocol.ServerAuthenticatedFrame{Username: "bob"}})
 
 	if m.self != "bob" {
 		t.Errorf("self = %q, want bob", m.self)
@@ -93,8 +92,8 @@ func TestHandleEventAuthenticatedSetsSelf(t *testing.T) {
 // not above it where the backfill would scroll it away.
 func TestMOTDFollowsBackfill(t *testing.T) {
 	m := newModel()
-	m.handleEvent(client.Event{Msg: protocol.Authenticated{Username: "bob",
-		MOTD: json.RawMessage(`"Welcome to <b>NG Chat</b>"`)}})
+	m.handleEvent(client.Event{Msg: protocol.ServerAuthenticatedFrame{Username: "bob",
+		MOTD: "Welcome to <b>NG Chat</b>"}})
 	if len(rows(m)) != 0 {
 		t.Fatalf("MOTD pushed before the backfill: %+v", rows(m))
 	}
@@ -115,13 +114,13 @@ func TestTypingIgnoresSelf(t *testing.T) {
 	m := newModel()
 	m.self = "me"
 
-	m.handleEvent(client.Event{Msg: protocol.TypingEvent{Username: "me"}})
-	m.handleEvent(client.Event{Msg: protocol.TypingEvent{Username: ""}})
+	m.handleEvent(client.Event{Msg: protocol.ServerTypingFrame{Username: "me"}})
+	m.handleEvent(client.Event{Msg: protocol.ServerTypingFrame{Username: ""}})
 	if len(m.typing) != 0 {
 		t.Errorf("typing = %v, want empty", m.typing)
 	}
 
-	m.handleEvent(client.Event{Msg: protocol.TypingEvent{Username: "bob"}})
+	m.handleEvent(client.Event{Msg: protocol.ServerTypingFrame{Username: "bob"}})
 	if m.typingNames() != "bob" {
 		t.Errorf("typingNames() = %q, want bob", m.typingNames())
 	}
@@ -130,7 +129,7 @@ func TestTypingIgnoresSelf(t *testing.T) {
 // TestTypingClearedByMessage stops the indicator the moment the line lands.
 func TestTypingClearedByMessage(t *testing.T) {
 	m := newModel()
-	m.handleEvent(client.Event{Msg: protocol.TypingEvent{Username: "bob"}})
+	m.handleEvent(client.Event{Msg: protocol.ServerTypingFrame{Username: "bob"}})
 	m.handleEvent(client.Event{Msg: protocol.Message{
 		Name: "message", Username: "bob", Message: "hi"}})
 
@@ -141,8 +140,8 @@ func TestTypingClearedByMessage(t *testing.T) {
 
 func TestTypingClearedOnLeave(t *testing.T) {
 	m := newModel()
-	m.handleEvent(client.Event{Msg: protocol.TypingEvent{Username: "bob"}})
-	m.handleEvent(client.Event{Msg: protocol.UserLeft{Username: "bob"}})
+	m.handleEvent(client.Event{Msg: protocol.ServerTypingFrame{Username: "bob"}})
+	m.handleEvent(client.Event{Msg: protocol.ServerUserLeftFrame{Username: "bob"}})
 
 	if len(m.typing) != 0 {
 		t.Errorf("typing should clear when the user leaves: %v", m.typing)
@@ -264,8 +263,8 @@ func TestStatusBarStaysOneLine(t *testing.T) {
 	}
 }
 
-func joined(id int, name string, mod bool) client.Event {
-	return client.Event{Msg: protocol.UserJoined{UserID: id, Username: name,
+func joined(id int64, name string, mod bool) client.Event {
+	return client.Event{Msg: protocol.ServerUserJoinedFrame{UserID: id, Username: name,
 		IsChatMod: mod, ServerTime: 1}}
 }
 
@@ -273,16 +272,16 @@ func joined(id int, name string, mod bool) client.Event {
 // patch it, userUpdated patches silently, and away flags the entry.
 func TestRosterFollowsPresence(t *testing.T) {
 	m := newModel()
-	m.handleEvent(client.Event{Msg: protocol.Subscribed{UserList: []protocol.ChannelUser{
+	m.handleEvent(client.Event{Msg: protocol.ServerSubscribedFrame{UserList: []protocol.ServerSubscribedFrameUserListItem{
 		{UserID: 1, Username: "ann"}, {UserID: 2, Username: "bob", IsChatMod: true},
 	}}})
 	if len(m.users) != 2 {
 		t.Fatalf("users after subscribe = %d, want 2", len(m.users))
 	}
 	m.handleEvent(joined(3, "carol", false))
-	m.handleEvent(client.Event{Msg: protocol.UserLeft{UserID: 1, Username: "ann"}})
+	m.handleEvent(client.Event{Msg: protocol.ServerUserLeftFrame{UserID: 1, Username: "ann"}})
 	n := len(rows(m))
-	m.handleEvent(client.Event{Msg: protocol.UserUpdated{UserID: 3, Username: "carol",
+	m.handleEvent(client.Event{Msg: protocol.ServerUserUpdatedFrame{UserID: 3, Username: "carol",
 		IsChatMod: true}})
 	if len(rows(m)) != n {
 		t.Errorf("userUpdated pushed a row; it must be silent")
@@ -290,8 +289,8 @@ func TestRosterFollowsPresence(t *testing.T) {
 	if !m.users[3].IsChatMod {
 		t.Error("userUpdated did not patch the roster")
 	}
-	m.handleEvent(client.Event{Msg: protocol.Away{UserID: 2, Username: "bob",
-		IsAway: true, AwayMessage: "bob has stepped away from chat: <i>lunch</i>",
+	m.handleEvent(client.Event{Msg: protocol.ServerAwayFrame{UserID: 2, Username: "bob",
+		IsAway: new(true), AwayMessage: "bob has stepped away from chat: <i>lunch</i>",
 		ServerTime: 2}})
 	if !m.users[2].IsAway || !strings.HasSuffix(m.users[2].AwayMessage, "<i>lunch</i>") {
 		t.Errorf("away did not patch bob: %+v", m.users[2])
@@ -300,7 +299,7 @@ func TestRosterFollowsPresence(t *testing.T) {
 	if last != "bob has stepped away from chat: lunch" {
 		t.Errorf("away row = %q", last)
 	}
-	m.handleEvent(client.Event{Msg: protocol.Away{UserID: 2, Username: "bob"}})
+	m.handleEvent(client.Event{Msg: protocol.ServerAwayFrame{UserID: 2, Username: "bob"}})
 	if m.users[2].IsAway {
 		t.Error("coming back did not clear the away flag")
 	}
@@ -308,7 +307,7 @@ func TestRosterFollowsPresence(t *testing.T) {
 		t.Errorf("back row = %q", last)
 	}
 	// A fresh subscribe (reconnect) replaces the roster wholesale.
-	m.handleEvent(client.Event{Msg: protocol.Subscribed{UserList: []protocol.ChannelUser{
+	m.handleEvent(client.Event{Msg: protocol.ServerSubscribedFrame{UserList: []protocol.ServerSubscribedFrameUserListItem{
 		{UserID: 9, Username: "zed"}}}})
 	if len(m.users) != 1 || m.users[9].Username != "zed" {
 		t.Errorf("reconnect roster = %+v", m.users)
@@ -321,7 +320,7 @@ func TestWhoListsSortedWithMarks(t *testing.T) {
 	if got := rowText(m, 0); got != "no user list yet" || rows(m)[0].Kind != transcript.Event {
 		t.Errorf("empty who = %q (kind %d)", got, rows(m)[0].Kind)
 	}
-	m.handleEvent(client.Event{Msg: protocol.Subscribed{UserList: []protocol.ChannelUser{
+	m.handleEvent(client.Event{Msg: protocol.ServerSubscribedFrame{UserList: []protocol.ServerSubscribedFrameUserListItem{
 		{UserID: 1, Username: "Zed"},
 		{UserID: 2, Username: "ann", IsChatMod: true},
 		{UserID: 3, Username: "bob", IsAway: true, AwayMessage: "<b>brb</b>"},
@@ -340,7 +339,7 @@ func TestStatusBarCountsUsers(t *testing.T) {
 	m := newModel()
 	m.layout(80, 24)
 	m.handleEvent(client.Event{State: client.StateOnline,
-		Msg: protocol.Subscribed{UserList: []protocol.ChannelUser{{UserID: 1, Username: "ann"}}}})
+		Msg: protocol.ServerSubscribedFrame{UserList: []protocol.ServerSubscribedFrameUserListItem{{UserID: 1, Username: "ann"}}}})
 	if v := plain(m.View().Content); !strings.Contains(v, "1 user") || strings.Contains(v, "1 users") {
 		t.Errorf("view = %q, want a singular user count", v)
 	}
@@ -554,14 +553,14 @@ func TestEscDoesNotQuit(t *testing.T) {
 // rows, oldest first.
 func TestNoticesShownOncePerRun(t *testing.T) {
 	m := newModel()
-	var notes []protocol.Notification
+	var notes []protocol.ServerSubscribedFrameNotificationsItem
 	for i := 0; i < maxNotices+5; i++ {
-		notes = append(notes, protocol.Notification{
+		notes = append(notes, protocol.ServerSubscribedFrameNotificationsItem{
 			Username: "ann", MessageType: "message",
 			Message: fmt.Sprintf("n%d", i), ServerTime: int64(1000 - i)})
 	}
 	notes[0].MessageType = "modDirectMessage"
-	m.handleEvent(client.Event{Msg: protocol.Subscribed{Notifications: notes}})
+	m.handleEvent(client.Event{Msg: protocol.ServerSubscribedFrame{Notifications: notes}})
 	if len(rows(m)) != maxNotices {
 		t.Fatalf("rows = %d, want %d", len(rows(m)), maxNotices)
 	}
@@ -573,7 +572,7 @@ func TestNoticesShownOncePerRun(t *testing.T) {
 	if last != "while you were away · [DM] ann: n0" {
 		t.Errorf("last row = %q", last)
 	}
-	m.handleEvent(client.Event{Msg: protocol.Subscribed{Notifications: notes}})
+	m.handleEvent(client.Event{Msg: protocol.ServerSubscribedFrame{Notifications: notes}})
 	if len(rows(m)) != maxNotices {
 		t.Errorf("a reconnect replayed the inbox again: %d rows", len(rows(m)))
 	}
@@ -587,7 +586,7 @@ func TestNetworkTextCannotDriveTheTerminal(t *testing.T) {
 	const evil = "bob\x1b[2J\x1b]52;c;xxx\x07\nmallory"
 	m := sized(newModel(), 200, 40)
 	m.handleEvent(client.Event{State: client.StateOnline,
-		Msg: protocol.UserJoined{UserID: 1, Username: evil}})
+		Msg: protocol.ServerUserJoinedFrame{UserID: 1, Username: evil}})
 	m.handleEvent(client.Event{State: client.StateOnline,
 		Msg: protocol.Message{Name: "message", ID: ptr(int64(1)),
 			Username: evil, Message: "hi"}})
@@ -598,9 +597,9 @@ func TestNetworkTextCannotDriveTheTerminal(t *testing.T) {
 		Msg: protocol.Message{Name: "slapMessage", ID: ptr(int64(3)),
 			Username: evil, Message: "slaps"}})
 	m.handleEvent(client.Event{State: client.StateOnline,
-		Msg: protocol.Error{Message: evil}})
+		Msg: protocol.ServerErrorFrame{Message: evil}})
 	m.handleEvent(client.Event{State: client.StateOnline,
-		Msg: protocol.Away{UserID: 1, Username: evil, IsAway: true}})
+		Msg: protocol.ServerAwayFrame{UserID: 1, Username: evil, IsAway: new(true)}})
 	if len(rows(m)) != 6 {
 		t.Fatalf("got %d rows, want 6", len(rows(m)))
 	}
@@ -1496,8 +1495,8 @@ func candidateLabels(m Model) []string {
 func TestMentionCompletionFollowsRoster(t *testing.T) {
 	m := newModel()
 	m = sized(m, 80, 24)
-	m.handleEvent(client.Event{Msg: protocol.Authenticated{Username: "me"}})
-	m.handleEvent(client.Event{Msg: protocol.Subscribed{UserList: []protocol.ChannelUser{
+	m.handleEvent(client.Event{Msg: protocol.ServerAuthenticatedFrame{Username: "me"}})
+	m.handleEvent(client.Event{Msg: protocol.ServerSubscribedFrame{UserList: []protocol.ServerSubscribedFrameUserListItem{
 		{UserID: 1, Username: "alice"}, {UserID: 2, Username: "bob"},
 		{UserID: 3, Username: "me"},
 	}}})
@@ -1517,15 +1516,15 @@ func TestMentionCompletionFollowsRoster(t *testing.T) {
 		t.Fatalf("candidates after carol joined = %v, want %v", got, want)
 	}
 
-	m.handleEvent(client.Event{Msg: protocol.UserLeft{UserID: 2, Username: "bob"}})
+	m.handleEvent(client.Event{Msg: protocol.ServerUserLeftFrame{UserID: 2, Username: "bob"}})
 	m = press(m, tea.KeyPressMsg{Code: tea.KeyBackspace})
 	m = typeText(m, "@")
 	if got, want := candidateLabels(m), []string{"alice", "carol"}; !slices.Equal(got, want) {
 		t.Fatalf("candidates after bob left = %v, want %v", got, want)
 	}
 
-	m.handleEvent(client.Event{Msg: protocol.Away{UserID: 1, Username: "alice",
-		IsAway: true, AwayMessage: "lunch"}})
+	m.handleEvent(client.Event{Msg: protocol.ServerAwayFrame{UserID: 1, Username: "alice",
+		IsAway: new(true), AwayMessage: "lunch"}})
 	m = press(m, tea.KeyPressMsg{Code: tea.KeyBackspace})
 	m = typeText(m, "@")
 	idx := -1
@@ -1560,7 +1559,7 @@ func TestMentionCompletionFollowsRoster(t *testing.T) {
 func TestMentionCompletionSelfNeverStale(t *testing.T) {
 	m := newModel()
 	m = sized(m, 80, 24)
-	m.handleEvent(client.Event{Msg: protocol.Subscribed{UserList: []protocol.ChannelUser{
+	m.handleEvent(client.Event{Msg: protocol.ServerSubscribedFrame{UserList: []protocol.ServerSubscribedFrameUserListItem{
 		{UserID: 1, Username: "alice"}, {UserID: 2, Username: "me"},
 	}}})
 
@@ -1572,7 +1571,7 @@ func TestMentionCompletionSelfNeverStale(t *testing.T) {
 		t.Fatalf("candidates before auth = %v, want %v", got, want)
 	}
 
-	m.handleEvent(client.Event{Msg: protocol.Authenticated{Username: "me"}})
+	m.handleEvent(client.Event{Msg: protocol.ServerAuthenticatedFrame{Username: "me"}})
 	m = press(m, tea.KeyPressMsg{Code: tea.KeyBackspace})
 	m = typeText(m, "@")
 	if got, want := candidateLabels(m), []string{"alice"}; !slices.Equal(got, want) {
@@ -1588,7 +1587,7 @@ func TestMentionCompletionAccepts(t *testing.T) {
 	m := newModel()
 	m = sized(m, 80, 24)
 	m.conn = &fakeConn{}
-	m.handleEvent(client.Event{Msg: protocol.Subscribed{UserList: []protocol.ChannelUser{
+	m.handleEvent(client.Event{Msg: protocol.ServerSubscribedFrame{UserList: []protocol.ServerSubscribedFrameUserListItem{
 		{UserID: 1, Username: "alice"},
 	}}})
 
@@ -1610,8 +1609,8 @@ func TestMentionCompletionAccepts(t *testing.T) {
 func TestMentionCompletionDropsBlankNames(t *testing.T) {
 	m := newModel()
 	m = sized(m, 80, 24)
-	m.handleEvent(client.Event{Msg: protocol.Authenticated{Username: "me"}})
-	m.handleEvent(client.Event{Msg: protocol.Subscribed{UserList: []protocol.ChannelUser{
+	m.handleEvent(client.Event{Msg: protocol.ServerAuthenticatedFrame{Username: "me"}})
+	m.handleEvent(client.Event{Msg: protocol.ServerSubscribedFrame{UserList: []protocol.ServerSubscribedFrameUserListItem{
 		{UserID: 1, Username: "\u200e"}, {UserID: 2, Username: ""},
 		{UserID: 3, Username: "ok"},
 	}}})
@@ -1628,8 +1627,8 @@ func TestMentionCompletionDropsBlankNames(t *testing.T) {
 func TestMentionCompletionSelfComparedSanitized(t *testing.T) {
 	m := newModel()
 	m = sized(m, 80, 24)
-	m.handleEvent(client.Event{Msg: protocol.Authenticated{Username: "m\u200ee"}})
-	m.handleEvent(client.Event{Msg: protocol.Subscribed{UserList: []protocol.ChannelUser{
+	m.handleEvent(client.Event{Msg: protocol.ServerAuthenticatedFrame{Username: "m\u200ee"}})
+	m.handleEvent(client.Event{Msg: protocol.ServerSubscribedFrame{UserList: []protocol.ServerSubscribedFrameUserListItem{
 		{UserID: 1, Username: "alice"}, {UserID: 2, Username: "m\u200ee"},
 	}}})
 
@@ -1645,7 +1644,7 @@ func TestMentionCompletionSelfComparedSanitized(t *testing.T) {
 func TestCommandCompletionHiddenForPlainUser(t *testing.T) {
 	m := newModel()
 	m = sized(m, 80, 24)
-	m.handleEvent(client.Event{Msg: protocol.Authenticated{}})
+	m.handleEvent(client.Event{Msg: protocol.ServerAuthenticatedFrame{}})
 
 	m = typeText(m, "/k")
 	if m.completion != nil {
@@ -1662,7 +1661,7 @@ func TestCommandCompletionHiddenForPlainUser(t *testing.T) {
 func TestCommandCompletionAuthenticatedFlagsNotSwapped(t *testing.T) {
 	admin := newModel()
 	admin = sized(admin, 80, 24)
-	admin.handleEvent(client.Event{Msg: protocol.Authenticated{IsAdmin: true}})
+	admin.handleEvent(client.Event{Msg: protocol.ServerAuthenticatedFrame{IsAdmin: true}})
 	admin = typeText(admin, "/pl")
 	if got, want := candidateLabels(admin), []string{"/play"}; !slices.Equal(got, want) {
 		t.Fatalf("candidates for /pl as IsAdmin = %v, want %v", got, want)
@@ -1670,7 +1669,7 @@ func TestCommandCompletionAuthenticatedFlagsNotSwapped(t *testing.T) {
 
 	mod := newModel()
 	mod = sized(mod, 80, 24)
-	mod.handleEvent(client.Event{Msg: protocol.Authenticated{IsChatMod: true}})
+	mod.handleEvent(client.Event{Msg: protocol.ServerAuthenticatedFrame{IsChatMod: true}})
 	mod = typeText(mod, "/pl")
 	if mod.completion != nil {
 		t.Fatalf("completion for /pl as IsChatMod = %+v, want none (admin-only)", mod.completion)
@@ -1685,13 +1684,13 @@ func TestPromotionRefreshesOpenDraft(t *testing.T) {
 	m := newModel()
 	m = sized(m, 80, 24)
 	m.conn = &fakeConn{}
-	m.handleEvent(client.Event{Msg: protocol.Authenticated{}})
+	m.handleEvent(client.Event{Msg: protocol.ServerAuthenticatedFrame{}})
 	m = typeText(m, "/k")
 	if m.completion != nil {
 		t.Fatalf("a regular user's /k opened %v", candidateLabels(m))
 	}
 
-	m.handleEvent(client.Event{Msg: protocol.Revalidated{IsChatMod: true}})
+	m.handleEvent(client.Event{Msg: protocol.ServerRevalidatedFrame{IsChatMod: true}})
 	if got, want := candidateLabels(m), []string{"/kick (k)"}; !slices.Equal(got, want) {
 		t.Fatalf("after promotion /k shows %v, want %v", got, want)
 	}
@@ -1699,7 +1698,7 @@ func TestPromotionRefreshesOpenDraft(t *testing.T) {
 	m.input.SetValue("/")
 	m.recompute()
 	m.cycleCompletion(2)
-	m.handleEvent(client.Event{Msg: protocol.Revalidated{IsChatMod: true}})
+	m.handleEvent(client.Event{Msg: protocol.ServerRevalidatedFrame{IsChatMod: true}})
 	if m.completion == nil || m.completion.index != 2 {
 		t.Errorf("a same-rank renewal reset the highlight: %+v", m.completion)
 	}
@@ -1715,7 +1714,7 @@ func TestCommandCompletionAcceptInsertsCanonicalNameAndSends(t *testing.T) {
 	m = sized(m, 80, 24)
 	conn := &fakeConn{}
 	m.conn = conn
-	m.handleEvent(client.Event{Msg: protocol.Authenticated{IsChatMod: true}})
+	m.handleEvent(client.Event{Msg: protocol.ServerAuthenticatedFrame{IsChatMod: true}})
 
 	m = typeText(m, "/k")
 	if got, want := candidateLabels(m), []string{"/kick (k)"}; !slices.Equal(got, want) {
@@ -1746,7 +1745,7 @@ func TestCommandCompletionAcceptInsertsCanonicalNameAndSends(t *testing.T) {
 func TestCommandCompletionRankFollowsRevalidated(t *testing.T) {
 	m := newModel()
 	m = sized(m, 80, 24)
-	m.handleEvent(client.Event{Msg: protocol.Authenticated{}})
+	m.handleEvent(client.Event{Msg: protocol.ServerAuthenticatedFrame{}})
 
 	m = typeText(m, "/pl")
 	if m.completion != nil {
@@ -1754,7 +1753,7 @@ func TestCommandCompletionRankFollowsRevalidated(t *testing.T) {
 			m.completion)
 	}
 
-	m.handleEvent(client.Event{Msg: protocol.Revalidated{IsAdmin: true}})
+	m.handleEvent(client.Event{Msg: protocol.ServerRevalidatedFrame{IsAdmin: true}})
 	m.input.Reset()
 	m.recompute()
 	m = typeText(m, "/pl")
@@ -1762,7 +1761,7 @@ func TestCommandCompletionRankFollowsRevalidated(t *testing.T) {
 		t.Fatalf("candidates for /pl after Revalidated{IsAdmin: true} = %v, want %v", got, want)
 	}
 
-	m.handleEvent(client.Event{Msg: protocol.Revalidated{}})
+	m.handleEvent(client.Event{Msg: protocol.ServerRevalidatedFrame{}})
 	m.input.Reset()
 	m.recompute()
 	m = typeText(m, "/pl")
@@ -1780,8 +1779,8 @@ func TestCommandCompletionWhoAcceptedIsHandledLocally(t *testing.T) {
 	m = sized(m, 80, 24)
 	conn := &fakeConn{}
 	m.conn = conn
-	m.handleEvent(client.Event{Msg: protocol.Authenticated{Username: "me"}})
-	m.handleEvent(client.Event{Msg: protocol.Subscribed{UserList: []protocol.ChannelUser{
+	m.handleEvent(client.Event{Msg: protocol.ServerAuthenticatedFrame{Username: "me"}})
+	m.handleEvent(client.Event{Msg: protocol.ServerSubscribedFrame{UserList: []protocol.ServerSubscribedFrameUserListItem{
 		{UserID: 1, Username: "alice"},
 	}}})
 
@@ -1810,7 +1809,7 @@ func TestCommandCompletionWhoAcceptedIsHandledLocally(t *testing.T) {
 func TestCommandCompletionMidLineNeverTriggers(t *testing.T) {
 	m := newModel()
 	m = sized(m, 80, 24)
-	m.handleEvent(client.Event{Msg: protocol.Authenticated{IsChatMod: true}})
+	m.handleEvent(client.Event{Msg: protocol.ServerAuthenticatedFrame{IsChatMod: true}})
 
 	m = typeText(m, "hi /k")
 	if m.completion != nil {
@@ -1860,8 +1859,8 @@ func TestEmoteSourceNeverShadowsMention(t *testing.T) {
 	m := newModel()
 	m = sized(m, 80, 24)
 	m.conn = &fakeConn{}
-	m.handleEvent(client.Event{Msg: protocol.Authenticated{Username: "me"}})
-	m.handleEvent(client.Event{Msg: protocol.Subscribed{UserList: []protocol.ChannelUser{
+	m.handleEvent(client.Event{Msg: protocol.ServerAuthenticatedFrame{Username: "me"}})
+	m.handleEvent(client.Event{Msg: protocol.ServerSubscribedFrame{UserList: []protocol.ServerSubscribedFrameUserListItem{
 		{UserID: 1, Username: "alice"},
 	}}})
 

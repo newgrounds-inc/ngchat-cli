@@ -97,7 +97,7 @@ func TestMarkSeenWindowEvicts(t *testing.T) {
 // transcript has to read downward.
 func TestDeliverBackfillReversesOrder(t *testing.T) {
 	c := New(Config{})
-	sub := protocol.Subscribed{ChannelID: 1, MessageBuffer: []json.RawMessage{
+	sub := protocol.ServerSubscribedFrame{ChannelID: 1, MessageBuffer: []json.RawMessage{
 		msgFrame(3), msgFrame(2), msgFrame(1),
 	}}
 	c.deliverBackfill(context.Background(), sub)
@@ -106,7 +106,7 @@ func TestDeliverBackfillReversesOrder(t *testing.T) {
 	if len(events) == 0 {
 		t.Fatal("no events emitted")
 	}
-	if _, ok := events[0].Msg.(protocol.Subscribed); !ok {
+	if _, ok := events[0].Msg.(protocol.ServerSubscribedFrame); !ok {
 		t.Errorf("first event is %T, want Subscribed", events[0].Msg)
 	}
 	got := msgIDs(events)
@@ -152,7 +152,7 @@ func TestDeliverBackfillGapDetection(t *testing.T) {
 				buf = append(buf, msgFrame(id))
 			}
 			c.deliverBackfill(context.Background(),
-				protocol.Subscribed{ChannelID: 1, MessageBuffer: buf})
+				protocol.ServerSubscribedFrame{ChannelID: 1, MessageBuffer: buf})
 
 			events := drain(c)
 			if events[0].Gap != tc.wantGap {
@@ -175,7 +175,7 @@ func TestDeliverBackfillGapDetection(t *testing.T) {
 // aborting the whole replay.
 func TestDeliverBackfillSkipsUndecodable(t *testing.T) {
 	c := New(Config{})
-	c.deliverBackfill(context.Background(), protocol.Subscribed{
+	c.deliverBackfill(context.Background(), protocol.ServerSubscribedFrame{
 		ChannelID: 1,
 		MessageBuffer: []json.RawMessage{
 			msgFrame(2),

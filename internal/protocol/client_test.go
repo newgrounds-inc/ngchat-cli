@@ -6,9 +6,10 @@ import (
 )
 
 // TestClientMessageWireFormat pins the exact JSON of every client→server
-// message. The server strict-validates these schemas and rejects unknown or
-// missing fields, and the types here are hand-ported with no compile-time
-// link to them (ADR 0002) — so byte-for-byte is the assertion that matters.
+// message. The server strict-validates these schemas and rejects unknown
+// or missing fields. The structs are generated from the spec (ADR 0010),
+// so this guards the constructors and the optional-field rule: an unset
+// optional such as isMarkdown must be left off the wire, not sent empty.
 func TestClientMessageWireFormat(t *testing.T) {
 	tests := []struct {
 		name string

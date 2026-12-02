@@ -170,7 +170,7 @@ type Model struct {
 	typing             map[string]typingState
 	// users is the roster keyed by user ID, seeded by Subscribed and
 	// patched by userJoined, userLeft, userUpdated and away.
-	users map[int]protocol.ChannelUser
+	users map[int64]protocol.ServerSubscribedFrameUserListItem
 	// noticed records that the first subscribe already replayed the
 	// away-inbox; reconnects carry the same rows again and must not.
 	noticed bool
@@ -203,7 +203,7 @@ func New(chat *client.Client, opts Options) Model {
 		bell:    os.Stdout,
 		input:   input,
 		typing:  map[string]typingState{},
-		users:   map[int]protocol.ChannelUser{},
+		users:   map[int64]protocol.ServerSubscribedFrameUserListItem{},
 		st:      newStyles(th),
 		tr:      transcript.New(th),
 	}
@@ -506,19 +506,19 @@ func (m *Model) handleEvent(e client.Event) {
 		m.tr.Append(transcript.Row{Kind: transcript.Gap, At: time.Now()})
 	}
 	switch msg := e.Msg.(type) {
-	case protocol.Authenticated:
+	case protocol.ServerAuthenticatedFrame:
 		m.self = msg.Username
 		m.isAdmin = msg.IsAdmin
 		m.isChatMod = msg.IsChatMod
-		m.motd = msg.MOTDText()
+		m.motd = msg.MOTD
 	case client.BackfillDone:
 		// Below the history so it is the first thing read on join, like
 		// the site's banner, rather than scrolled off by the backfill.
 		if m.motd != "" {
 			m.pushEvent(render.Text(m.motd), 0)
 		}
-	case protocol.Subscribed:
-		m.users = make(map[int]protocol.ChannelUser, len(msg.UserList))
+	case protocol.ServerSubscribedFrame:
+		m.users = make(map[int64]protocol.ServerSubscribedFrameUserListItem, len(msg.UserList))
 		for _, u := range msg.UserList {
 			m.users[u.UserID] = u
 		}
@@ -528,33 +528,33 @@ func (m *Model) handleEvent(e client.Event) {
 		}
 	case protocol.Message:
 		m.pushMessage(msg, e.Backfill)
-	case protocol.TypingEvent:
+	case protocol.ServerTypingFrame:
 		if name := render.Line(msg.Username); name != "" && name != m.self {
 			m.typing[name] = typingState{name, time.Now()}
 		}
-	case protocol.UserJoined:
+	case protocol.ServerUserJoinedFrame:
 		m.users[msg.UserID] = rosterEntry(msg)
 		m.pushEvent(render.Line(msg.Username)+" joined", msg.ServerTime)
-	case protocol.UserUpdated:
+	case protocol.ServerUserUpdatedFrame:
 		// A silent roster patch: never a join notice (ADR 0002 drift note
 		// on the upstream schema).
-		m.users[msg.UserID] = rosterEntry(protocol.UserJoined(msg))
-	case protocol.UserLeft:
+		m.users[msg.UserID] = rosterEntry(protocol.ServerUserJoinedFrame(msg))
+	case protocol.ServerUserLeftFrame:
 		delete(m.users, msg.UserID)
 		m.pushEvent(render.Line(msg.Username)+" left", msg.ServerTime)
 		delete(m.typing, render.Line(msg.Username))
-	case protocol.Away:
+	case protocol.ServerAwayFrame:
 		u, known := m.users[msg.UserID]
 		if !known {
-			u = protocol.ChannelUser{UserID: msg.UserID, Username: msg.Username,
+			u = protocol.ServerSubscribedFrameUserListItem{UserID: msg.UserID, Username: msg.Username,
 				IsAdmin: msg.IsAdmin, IsChatMod: msg.IsChatMod}
 		}
-		u.IsAway = msg.IsAway
+		u.IsAway = isAway(msg)
 		u.AwayMessage = msg.AwayMessage
 		u.AwayMessageRaw = msg.AwayMessageRaw
 		m.users[msg.UserID] = u
 		m.pushEvent(awayText(msg), msg.ServerTime)
-	case protocol.Revalidated:
+	case protocol.ServerRevalidatedFrame:
 		// The socket renewed its token in place; the flags on this
 		// message now describe self. They matter for the command
 		// completion list, which hides commands above the viewer's
@@ -570,18 +570,18 @@ func (m *Model) handleEvent(e client.Event) {
 	case client.RenewalFailed:
 		m.pushEvent("token renewal failed ("+render.Line(msg.Err.Error())+
 			"); will reconnect when the current token expires", 0)
-	case protocol.Unauthorized:
+	case protocol.ServerUnauthorizedFrame:
 		// Only reaches the UI after authentication, right before the
 		// server closes the socket (expiry or a rejected renewal).
 		m.pushEvent(render.Line(msg.Message), 0)
-	case protocol.Error:
+	case protocol.ServerErrorFrame:
 		m.pushError(render.Line(msg.Message))
 	}
 }
 
 // rosterEntry converts a join (or update) frame into a roster row.
-func rosterEntry(u protocol.UserJoined) protocol.ChannelUser {
-	return protocol.ChannelUser{
+func rosterEntry(u protocol.ServerUserJoinedFrame) protocol.ServerSubscribedFrameUserListItem {
+	return protocol.ServerSubscribedFrameUserListItem{
 		UserID:         u.UserID,
 		Username:       u.Username,
 		IsAdmin:        u.IsAdmin,
@@ -599,20 +599,26 @@ func rosterEntry(u protocol.UserJoined) protocol.ChannelUser {
 // stepped away from chat: lunch", "bob is back."), so it is shown as
 // is, like the web client does; the fallback phrasing is the web
 // client's for a frame that carries none.
-func awayText(a protocol.Away) string {
+func awayText(a protocol.ServerAwayFrame) string {
 	if a.AwayMessage != "" {
 		return render.Text(a.AwayMessage)
 	}
 	name := render.Line(a.Username)
-	if !a.IsAway {
+	if !isAway(a) {
 		return name + " is back."
 	}
 	return name + " has stepped away from chat."
 }
 
+// isAway reads an away frame's isAway, which the spec defaults to false
+// when absent.
+func isAway(a protocol.ServerAwayFrame) bool {
+	return a.IsAway != nil && *a.IsAway
+}
+
 // pushNotices replays the newest rows of the away-inbox, oldest first so
 // the transcript reads downward, as faint event rows.
-func (m *Model) pushNotices(notes []protocol.Notification) {
+func (m *Model) pushNotices(notes []protocol.ServerSubscribedFrameNotificationsItem) {
 	if len(notes) > maxNotices {
 		notes = notes[:maxNotices]
 	}
@@ -1228,7 +1234,7 @@ func (m *Model) pushWho() {
 // whoText lists the roster sorted by name, mods marked with "@" and
 // away users dimmed with their away message.
 func (m Model) whoText() string {
-	users := make([]protocol.ChannelUser, 0, len(m.users))
+	users := make([]protocol.ServerSubscribedFrameUserListItem, 0, len(m.users))
 	for _, u := range m.users {
 		users = append(users, u)
 	}

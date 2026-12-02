@@ -65,10 +65,10 @@ func main() {
 	sent := false
 	for e := range c.Events() {
 		switch msg := e.Msg.(type) {
-		case protocol.Authenticated:
+		case protocol.ServerAuthenticatedFrame:
 			fmt.Printf("authenticated as %s (userID %d, motd %q)\n",
-				render.Line(msg.Username), msg.UserID, msg.MOTDText())
-		case protocol.Subscribed:
+				render.Line(msg.Username), msg.UserID, msg.MOTD)
+		case protocol.ServerSubscribedFrame:
 			fmt.Printf("subscribed channelID=%d buffer=%d users=%d notices=%d gap=%v\n",
 				msg.ChannelID, len(msg.MessageBuffer), len(msg.UserList),
 				len(msg.Notifications), e.Gap)
@@ -84,17 +84,17 @@ func main() {
 			fmt.Printf("%s <%s> spoiler=%v id=%v | %s\n",
 				msg.Name, render.Line(msg.Username), msg.IsSpoiler, deref(msg.ID),
 				truncate(render.Text(msg.Message), 80))
-		case protocol.TypingEvent:
+		case protocol.ServerTypingFrame:
 			fmt.Printf("typing channelID=%d userID=%d username=%q\n",
 				msg.ChannelID, msg.UserID, msg.Username)
-		case protocol.UserJoined:
+		case protocol.ServerUserJoinedFrame:
 			fmt.Printf("userJoined %s\n", render.Line(msg.Username))
-		case protocol.UserLeft:
+		case protocol.ServerUserLeftFrame:
 			fmt.Printf("userLeft %s\n", render.Line(msg.Username))
-		case protocol.UserUpdated:
+		case protocol.ServerUserUpdatedFrame:
 			fmt.Printf("userUpdated %s mod=%v away=%v\n",
 				render.Line(msg.Username), msg.IsChatMod, msg.IsAway)
-		case protocol.Revalidated:
+		case protocol.ServerRevalidatedFrame:
 			fmt.Printf("revalidated admin=%v chatMod=%v siteMod=%v\n",
 				msg.IsAdmin, msg.IsChatMod, msg.IsSiteMod)
 		case client.RenewalFailed:

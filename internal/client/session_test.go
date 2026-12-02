@@ -286,7 +286,7 @@ func TestRevalidateRenewsInPlace(t *testing.T) {
 	}
 	var acked bool
 	for _, e := range events {
-		if r, ok := e.Msg.(protocol.Revalidated); ok {
+		if r, ok := e.Msg.(protocol.ServerRevalidatedFrame); ok {
 			acked = true
 			if !r.IsChatMod {
 				t.Error("revalidated flags not delivered")
@@ -586,7 +586,7 @@ func TestAccessDeniedStops(t *testing.T) {
 func TestBackfillDoneFollowsReplay(t *testing.T) {
 	c := New(Config{})
 	ctx := context.Background()
-	c.deliverBackfill(ctx, protocol.Subscribed{ChannelID: 1,
+	c.deliverBackfill(ctx, protocol.ServerSubscribedFrame{ChannelID: 1,
 		MessageBuffer: []json.RawMessage{msgFrame(2), msgFrame(1)}})
 	events := drain(c)
 	if len(events) != 4 {
@@ -700,9 +700,9 @@ func TestReadLimitFitsLargestEnvelope(t *testing.T) {
 	fs.subscribed = func(int) []byte { return raw }
 	fs.connTimeout = 60 * time.Second
 	events := runUntilStoppedFor(t, fs, &countingMinter{}, 60*time.Second)
-	var sub *protocol.Subscribed
+	var sub *protocol.ServerSubscribedFrame
 	for _, e := range events {
-		if s, ok := e.Msg.(protocol.Subscribed); ok {
+		if s, ok := e.Msg.(protocol.ServerSubscribedFrame); ok {
 			sub = &s
 		}
 	}
@@ -750,7 +750,7 @@ func TestReadLimitIsEnforced(t *testing.T) {
 	if reconnects != 1 {
 		t.Errorf("reconnects = %d, want 1", reconnects)
 	}
-	if !hasMsg[protocol.Subscribed](events) {
+	if !hasMsg[protocol.ServerSubscribedFrame](events) {
 		t.Error("the reconnect's subscribe never reached the UI")
 	}
 }

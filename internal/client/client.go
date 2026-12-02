@@ -123,14 +123,13 @@ const (
 	dedupeWindow = 500
 	// maxFrameBytes caps one inbound frame. coder/websocket's default is
 	// 32 KiB, which a legal subscribed envelope exceeds. The value is the
-	// server's own ceiling, limits.maxFrameBytes in ngchat's
-	// src/shared/protocol/limits.ts: the server refuses to send a frame
-	// larger than this, and its budget test proves the worst-case
-	// subscribed envelope (25 backfill rows and 25 notifications of
-	// 5000-character emoji text, ~26.5 MB rendered, plus ~1.6 KB per
-	// roster row now that away text is capped and rows carry a plain
-	// preview) fits with a 10,000-user roster. Keep the two in step.
-	maxFrameBytes = 64 << 20
+	// server's own ceiling, generated from the spec's x-limits: the
+	// server refuses to send a frame larger than this, and its budget
+	// test proves the worst-case subscribed envelope (25 backfill rows
+	// and 25 notifications of 5000-character emoji text, ~26.5 MB
+	// rendered, plus ~1.6 KB per roster row now that away text is capped
+	// and rows carry a plain preview) fits with a 10,000-user roster.
+	maxFrameBytes = protocol.MaxFrameBytes
 )
 
 // Client runs one chat session with automatic reconnect.
@@ -141,7 +140,7 @@ type Client struct {
 
 	mu        sync.Mutex
 	conn      *websocket.Conn
-	channelID int
+	channelID int64
 
 	seen      map[int64]struct{}
 	seenOrder []int64
@@ -327,7 +326,7 @@ func (c *Client) session(ctx context.Context) (established bool, err error) {
 		c.logFrame("in", data)
 
 		switch msg := protocol.Decode(data).(type) {
-		case protocol.Authenticated:
+		case protocol.ServerAuthenticatedFrame:
 			authed = true
 			c.log.Info("authenticated", "username", msg.Username,
 				"isChatMod", msg.IsChatMod, "isAdmin", msg.IsAdmin)
@@ -336,20 +335,20 @@ func (c *Client) session(ctx context.Context) (established bool, err error) {
 			if err := c.send(ctx, protocol.NewGetChannelID(name)); err != nil {
 				return established, err
 			}
-		case protocol.ChannelID:
+		case protocol.ServerChannelIDFrame:
 			c.mu.Lock()
 			c.channelID = msg.ChannelID
 			c.mu.Unlock()
 			if err := c.send(ctx, protocol.NewSubscribe(msg.ChannelID)); err != nil {
 				return established, err
 			}
-		case protocol.Subscribed:
+		case protocol.ServerSubscribedFrame:
 			established = true
 			c.log.Info("subscribed", "channelID", msg.ChannelID,
 				"backfill", len(msg.MessageBuffer), "users", len(msg.UserList))
 			c.deliverBackfill(ctx, msg)
-		case protocol.Unauthorized:
-			if authed && msg.ChannelID != 0 {
+		case protocol.ServerUnauthorizedFrame:
+			if authed && msg.ChannelID != nil {
 				// The subscribe was refused (channel ban, alt of a banned
 				// account). The socket stays open but there is one
 				// channel, so an open socket with nothing to join is a
@@ -400,13 +399,13 @@ func (c *Client) session(ctx context.Context) (established bool, err error) {
 			if c.markSeen(msg) {
 				c.emit(ctx, Event{Msg: msg, State: StateOnline})
 			}
-		case protocol.Kicked:
+		case protocol.ServerKickedFrame:
 			reason := "kicked"
 			if msg.Reason != "" {
 				reason += ": " + msg.Reason
 			}
 			return established, &stopError{reason: reason}
-		case protocol.IdleTimeout:
+		case protocol.ServerIdleTimeoutFrame:
 			// Final on the frame itself: the close that follows may not
 			// arrive cleanly, and reconnecting would only idle out again.
 			reason := "idle timeout"
@@ -414,7 +413,7 @@ func (c *Client) session(ctx context.Context) (established bool, err error) {
 				reason += ": " + msg.Reason
 			}
 			return established, &stopError{reason: reason}
-		case protocol.Revalidate:
+		case protocol.ServerRevalidateFrame:
 			now := time.Now()
 			for len(renewals) > 0 && now.Sub(renewals[0]) > time.Minute {
 				renewals = renewals[1:]
@@ -458,14 +457,17 @@ func (c *Client) session(ctx context.Context) (established bool, err error) {
 			}
 			token = fresh
 			renewalPending = true
-		case protocol.Revalidated:
+		case protocol.ServerRevalidatedFrame:
 			renewalPending = false
 			c.log.Info("revalidated", "isChatMod", msg.IsChatMod,
 				"isAdmin", msg.IsAdmin)
 			c.emit(ctx, Event{Msg: msg, State: StateOnline})
-		case protocol.Pong, protocol.Unknown:
+		case protocol.ServerPongFrame, protocol.Unknown:
 			// Heartbeat replies and unrecognized frames are dropped;
 			// tolerating the latter is the drift policy (ADR 0002).
+			// Frames the spec lists but nothing here uses yet (airhorn,
+			// embeds, sound effects, direct typing) fall through to the
+			// UI, which ignores types it does not switch on.
 		default:
 			c.emit(ctx, Event{Msg: msg, State: StateOnline})
 		}
@@ -474,7 +476,7 @@ func (c *Client) session(ctx context.Context) (established bool, err error) {
 
 // deliverBackfill replays the subscribe buffer through dedupe, flagging a
 // gap when nothing overlaps what was already displayed.
-func (c *Client) deliverBackfill(ctx context.Context, sub protocol.Subscribed) {
+func (c *Client) deliverBackfill(ctx context.Context, sub protocol.ServerSubscribedFrame) {
 	overlap := false
 	var fresh []protocol.Message
 	for _, raw := range sub.MessageBuffer {
