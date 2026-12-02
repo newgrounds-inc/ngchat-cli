@@ -16,6 +16,7 @@ go test -tags keyring -run TestKeyringRoundTrip ./internal/auth   # real OS keyr
 go test -cover ./internal/...    # coverage per package
 goreleaser release --snapshot --clean     # local cross-platform build check
 NGCHAT_UPSTREAM=~/dev/ngchat go generate ./internal/complete   # regen embedded lists
+NGCHAT_UPSTREAM=~/dev/ngchat go generate ./internal/protocol   # regen wire types from the spec
 ```
 
 Verifying a protocol or auth change live, watching a token renewal, or
@@ -37,9 +38,9 @@ changing that package.
 - `internal/auth` — credentials, site login, chat JWT minting, the
   keyring/file store. `docs/internals/auth.md`, with
   `docs/site-login-endpoints.md` as the site contract.
-- `internal/protocol` — hand-ported wire types: strict out, tolerant
-  in. Syncing against upstream, and the generated emote/emoji lists:
-  `docs/internals/protocol.md`.
+- `internal/protocol` — wire types generated from ngchat's JSON
+  Schema spec: strict out, tolerant in. Regenerating, and the
+  generated emote/emoji lists: `docs/internals/protocol.md`.
 - `internal/client` — the session state machine: renewal in place,
   gap detection, stop vs retry. `docs/internals/client.md`.
 - `internal/render` — server HTML to ANSI, and the control-character
@@ -63,9 +64,11 @@ a pseudo-terminal against a fake site and chat server and reads the
 screen back through an emulator (ADR 0009). Touching exit paths, the
 debug log, reconnects or terminal modes: `docs/internals/e2e.md`.
 
-The protocol, the slash-command table, the emote list and the emoji
-catalog all drift from the private `ngchat` repo by hand or by
-`go generate` (ADR 0002); a change upstream is a change here.
+The protocol types, the emote list and the emoji catalog are
+regenerated from the private `ngchat` checkout with `go generate`
+(ADR 0010 for the protocol, ADR 0006 for the lists); the
+slash-command table is still synced by hand. CI has no checkout, so
+a change upstream is a regeneration and a commit here.
 
 ## Conventions
 

@@ -1,18 +1,70 @@
-# `internal/protocol` — hand-ported wire types
+# `internal/protocol` — generated wire types
 
-The source of truth is the TypeScript Zod schemas in the private
-`ngchat` repo (`src/shared/protocol/`), with no compile-time link.
-Protocol changes upstream require a manual sync here (ADR 0002).
+The source of truth is ngchat's JSON Schema spec,
+`src/shared/protocol/protocol.schema.json`, which ngchat derives from
+the Zod schemas its server validates with; a drift test there keeps it
+current. `protocol_gen.go` is generated from it (ADR 0010):
+
+```sh
+NGCHAT_UPSTREAM=~/dev/ngchat go generate ./internal/protocol
+```
+
+The variable has no default and the generator never uses the network.
+The header names the upstream commit and the spec's SHA-256. CI has no
+checkout, so it cannot regenerate or notice a stale file: regenerate
+whenever upstream's protocol changes, and commit the result.
+
+## What is generated, what is not
+
+- `protocol_gen.go`: one struct per frame named by the spec's `title`
+  (`ClientTypingFrame`, `ServerSubscribedFrame`), the `<Title>Name`
+  discriminator constants, the `x-limits` constants (`MaxFrameBytes`
+  is the client's read limit), and `decodeServerFrame`.
+- `client.go`: the `New*` constructors, which fill in each frame's
+  name.
+- `server.go`: `Decode`, `Unknown`, `FrameName`, and `Message`, the
+  hand-written view of the five chat-line frames.
+
+The generator fails on any schema keyword it does not handle. When it
+does, extend `gen/main.go` deliberately rather than loosening the
+check.
+
+## Type rules
+
+- Every integer is `int64`; `number` is `float64`.
+- Optional numbers, booleans and objects are pointers: nil is absent,
+  distinct from 0 or false (`kicked.channelID` absent means
+  server-wide; a backfilled `away` omits `isAway`). Optional strings
+  and arrays are plain values.
+- `subscribed.messageBuffer` is `[]json.RawMessage`; decode each row
+  with `Decode`.
 
 ## Strict out, tolerant in
 
-The asymmetry matters:
+The asymmetry matters (ADR 0002):
 
-- `client.go` structs are **strict**: the server rejects unknown
-  fields, so they must match field-for-field.
-- `Decode` in `server.go` is **tolerant**: unknown names and
-  undecodable payloads become `Unknown`, never an error, so old
-  binaries survive protocol additions.
+- Client frames are **strict**: the server rejects unknown fields.
+  The generated structs carry exactly the spec's fields, and optional
+  ones are `omitempty`, so an unset optional never reaches the wire.
+- `Decode` is **tolerant**: unknown names and undecodable payloads
+  become `Unknown`, never an error, so old binaries survive protocol
+  additions. A field whose type changes upstream makes its whole frame
+  `Unknown` until this binary is regenerated.
+
+Frames the CLI does not act on (`airhorn`, `messageEmbeds`,
+`playSoundEffect`, `playSoundboardTrigger`, `directTyping`) still decode
+to their types; the client forwards them and the UI ignores types it
+does not switch on.
+
+## `Message` is decoded directly
+
+`Message` is not built from the generated structs. The spec declares
+`id` only on `message`, but backfill rows are database copies that
+carry `id` on `meMessage`, `slapMessage` and `serverMessage` too, and
+the client's dedupe drops a backfill row without one.
+`TestMessageMatchesSpec` instead checks each `Message` field against
+the generated chat-line frames, so an upstream rename still fails a
+test after regeneration.
 
 ## The same drift contract in `internal/complete`
 
