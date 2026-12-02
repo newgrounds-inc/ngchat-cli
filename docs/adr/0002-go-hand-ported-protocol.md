@@ -1,5 +1,9 @@
 # Go with hand-ported protocol types, tolerant of server drift
 
+The hand-porting half is superseded by ADR 0010: the types are now
+generated from ngchat's JSON Schema spec. The tolerance policy below
+still holds.
+
 The protocol's source of truth is the TypeScript Zod schemas in the
 private `ngchat` repo (`src/shared/protocol/`). We chose Go — for tiny
 static cross-platform binaries and Bubble Tea — over compiling the

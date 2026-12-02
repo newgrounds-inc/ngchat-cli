@@ -1,9 +1,3 @@
-// Package protocol hand-ports the NG Chat wire types from the server's Zod
-// schemas (ngchat repo, src/shared/protocol). The server validates client
-// messages with strict schemas — unknown fields are rejected — so the
-// structs in this file must stay exactly in sync with the server. Server
-// messages are decoded tolerantly instead (see server.go), so server-side
-// additions never break this client.
 package protocol
 
 // Authenticate must be the first message sent on a new socket. Only
