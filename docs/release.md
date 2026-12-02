@@ -24,9 +24,10 @@ gh release view v1.0.0-rc.8                    # six archives + checksums
 
 Land the code first, in its own commits, so the pin commit is only
 the pin; a CHANGELOG line for the change belongs with the change under
-`[Unreleased]`, not in the pin. The tag name is the version the binary
-reports (`-X main.version={{.Version}}`), so `ngchat -version` on the
-published archive is the check that the right commit shipped.
+`[Unreleased]`, not in the pin. The tag name, `v` included, is the
+version the binary reports (`-X main.version={{.Tag}}`), so
+`ngchat -version` on the published archive is the check that the
+right commit shipped.
 
 GoReleaser writes the release notes from the commit subjects since the
 previous tag, grouped into Features (`feat`) and Bug fixes (`fix`);

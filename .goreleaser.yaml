@@ -16,8 +16,12 @@ builds:
       - arm64
     flags:
       - -trimpath
+    # The tag keeps its leading v, matching what go install reports
+    # and what the update check compares; .Version drops it. A snapshot
+    # keeps its unprefixed "-next" version, which the check treats as a
+    # local build.
     ldflags:
-      - -s -w -X main.version={{.Version}}
+      - -s -w -X main.version={{ if .IsSnapshot }}{{ .Version }}{{ else }}{{ .Tag }}{{ end }}
     # A fixed mtime plus -trimpath makes a rebuild of the same commit
     # byte-identical, so a checksum can be verified against source.
     mod_timestamp: "{{ .CommitTimestamp }}"

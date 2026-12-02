@@ -143,7 +143,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   seen live is not shown again, and a backfilled away line leaves the
   user list alone ([#13]).
 - `ngchat -version` on a `go install …@<tag>` build reports the tag
-  instead of `dev`.
+  instead of `dev`, and a release archive reports it with its leading
+  `v` (`v1.0.0-rc.13`, not `1.0.0-rc.13`), the same as `go install`.
 
 ## [0.1.0] - 2026-08-13
 

@@ -281,6 +281,7 @@ func TestBuildVersion(t *testing.T) {
 		want    string
 	}{
 		{"stamp wins", "v1.2.0", info("v1.1.0"), "v1.2.0"},
+		{"snapshot stamp kept", "1.0.1-next", info("v1.0.0"), "1.0.1-next"},
 		{"go install tag", "dev", info("v1.0.0-rc.12"), "v1.0.0-rc.12"},
 		{"no build info", "dev", nil, "dev"},
 		{"devel", "dev", info("(devel)"), "dev"},
