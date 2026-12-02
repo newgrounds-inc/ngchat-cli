@@ -135,6 +135,10 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   message limit is refused with an error rather than cut short.
 - A rank change mid-session updates a command list already open,
   instead of waiting for the next keystroke.
+- `/me`, `/slap`, server and away lines from the join backfill are
+  shown; they used to be dropped. After a reconnect, a line already
+  seen live is not shown again, and a backfilled away line leaves the
+  user list alone ([#13]).
 
 ## [0.1.0] - 2026-08-13
 
@@ -153,3 +157,4 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 [Unreleased]: https://github.com/newgrounds-inc/ngchat-cli/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/newgrounds-inc/ngchat-cli/releases/tag/v0.1.0
 [#1]: https://github.com/newgrounds-inc/ngchat-cli/issues/1
+[#13]: https://github.com/newgrounds-inc/ngchat-cli/issues/13
