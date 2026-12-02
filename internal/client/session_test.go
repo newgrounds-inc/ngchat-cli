@@ -459,6 +459,11 @@ func TestExpiryReconnects(t *testing.T) {
 	if countState(events, StateReconnecting) != 1 {
 		t.Error("expected exactly one reconnecting event")
 	}
+	for _, e := range events {
+		if e.State == StateReconnecting && e.RetryIn != time.Second {
+			t.Errorf("first retry in %v, want the 1s initial backoff", e.RetryIn)
+		}
+	}
 	if got := minter.calls.Load(); got != 2 {
 		t.Errorf("mint calls = %d, want 2 (one per connection)", got)
 	}

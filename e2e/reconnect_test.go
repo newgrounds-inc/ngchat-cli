@@ -11,14 +11,15 @@ import (
 	"time"
 )
 
-const gapRow = "— reconnected, older messages missing —"
+const gapRow = "── reconnected · older messages missing ──"
 
 // TestOutageBacksOffAndRecovers covers the §6 network-drop and
 // server-down rows: the socket dies, the server refuses upgrades for a
 // while, the status bar says so, the debug log shows the backoff
 // doubling, and once the server is back the messages sent meanwhile
 // arrive from the backfill with no gap row, since it overlaps what was
-// already shown.
+// already shown. The bar counts down to the next dial without the raw
+// dial error, and the recovery is marked with a plain divider.
 func TestOutageBacksOffAndRecovers(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -44,6 +45,10 @@ func TestOutageBacksOffAndRecovers(t *testing.T) {
 	c.drop()
 	tm.waitFor("reconnecting…", 10*time.Second)
 	// Refused attempts at about 1s and 3s; the next waits 4s.
+	tm.waitFor("retry in", 5*time.Second)
+	if bar := tm.row(0); strings.Contains(bar, "dial") {
+		t.Errorf("status bar shows the raw dial error: %q", bar)
+	}
 	time.Sleep(4 * time.Second)
 	w.chat.down.Store(false)
 
@@ -56,6 +61,9 @@ func TestOutageBacksOffAndRecovers(t *testing.T) {
 	}
 	if strings.Contains(screen, gapRow) {
 		t.Errorf("gap row shown for an overlapping backfill:\n%s", screen)
+	}
+	if !strings.Contains(screen, "── reconnected ") {
+		t.Errorf("no reconnected divider:\n%s", screen)
 	}
 	if n := strings.Count(screen, "sent before the drop"); n != 1 {
 		t.Errorf("message seen before the drop shown %d times, want 1", n)

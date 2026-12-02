@@ -63,6 +63,18 @@ its `users` map forever. `Subscribed` replaces `users` wholesale with a
 new map, so the captured copy would stay stuck on the empty one `New`
 made. The engine itself is `internal/complete` (`complete.md`).
 
+## Reconnects
+
+The status bar never shows why a session ended: that is a raw dial
+error, and the client already writes it to the debug log. It counts
+down to the next dial instead, from `Event.RetryIn` (the tick redraws
+it each second). The next subscribe after a reconnect marks the break:
+the gap divider when messages were lost, else a faint `Reconnected`
+divider, so a blip is never invisible. The MOTD is pushed after a
+backfill only when it differs from the one last shown (`motdShown`).
+The splash says `joining #channel…` once online, since the handover
+has not happened yet.
+
 ## Release notice
 
 `Options.UpdateNotice` is run once off the loop at `Init`; its line

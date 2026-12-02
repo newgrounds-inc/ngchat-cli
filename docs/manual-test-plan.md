@@ -171,7 +171,8 @@ screen or a reconnect loop.
       view does not jump to the bottom).
 - [ ] `ctrl+t` shows `HH:MM` local-time prefixes; toggles off again.
 - [ ] `esc` does nothing (it used to quit).
-- [ ] MOTD renders once below the backfill on join.
+- [ ] MOTD renders once below the backfill on join, and is not
+      repeated after a reconnect unless the server changed it.
 - [ ] `/` alone lists every command you may use, alphabetical, each
       with its description dimmed.
 - [ ] `/k` as a regular user shows nothing.
@@ -249,17 +250,19 @@ screen or a reconnect loop.
 - [ ] Renewal at the real TTL: sit for 65 minutes on the normal dev
       TTL. Same expectation, once.
 - [ ] Drop the network for 10 seconds (Wi-Fi off, VM adapter
-      disconnected): status shows `reconnecting… (reason)`, backoff
-      doubles in the log up to 30s, then `online` again; messages sent
-      by the other client during the drop appear from the backfill,
-      no gap row. A dropped socket, the first backoff steps and the
-      overlapping backfill are automated (e2e
+      disconnected): status shows `reconnecting… retry in Ns` counting
+      down, never the raw dial error; backoff doubles in the log up to
+      30s, then `online` again; messages sent by the other client
+      during the drop appear from the backfill under a faint
+      `── reconnected HH:MM ──` divider, no gap row. A dropped socket,
+      the first backoff steps and the overlapping backfill are
+      automated (e2e
       `TestOutageBacksOffAndRecovers`); a real network drop and the
       30s cap are not.
 - [x] Drop the network for long enough that more than 25 messages are
-      sent meanwhile: the gap row `— reconnected, older messages
-      missing —` appears exactly once. Automated: e2e
-      `TestGapRowOnceForMissedMessages`.
+      sent meanwhile: the gap divider `── reconnected · older
+      messages missing ──` appears exactly once, across the width.
+      Automated: e2e `TestGapRowOnceForMissedMessages`.
 - [x] Laptop sleep and wake (lid closed 5 minutes): reconnects on its
       own, no stuck `connecting…`.
       macOS/arm64, `v1.0.0-rc.10`, 2026-11-29: after about 5 minutes

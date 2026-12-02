@@ -161,17 +161,26 @@ type Model struct {
 	// fixed list back every time.
 	sources []complete.Source
 
-	tr       transcript.Transcript
-	state    client.State
-	stopErr  error
-	retryErr error // why the last session ended, while reconnecting
-	self     string
+	tr      transcript.Transcript
+	state   client.State
+	stopErr error
+	// retryAt is when the next dial is due, while reconnecting. The bar
+	// counts down to it instead of showing why the session ended: that
+	// is a raw dial error, which the client writes to the debug log.
+	retryAt time.Time
+	// dropped is set while a reconnect is in progress, so the next
+	// subscribe knows to mark the break in the transcript.
+	dropped bool
+	self    string
 	// isAdmin and isChatMod gate the command completion list; both are
 	// set from Authenticated and kept current by Revalidated, since a
 	// renewal's flags supersede the ones the session started with.
 	isAdmin, isChatMod bool
-	motd               string // server HTML from Authenticated, shown after each backfill
-	typing             map[string]typingState
+	motd               string // server HTML from Authenticated
+	// motdShown is the MOTD last put in the transcript, so a reconnect
+	// repeats it only when the server changed it.
+	motdShown string
+	typing    map[string]typingState
 	// users is the roster keyed by user ID, seeded by Subscribed and
 	// patched by userJoined, userLeft, userUpdated and away.
 	users map[int64]protocol.ServerSubscribedFrameUserListItem
@@ -528,7 +537,10 @@ func (m *Model) handleEvent(e client.Event) {
 			m.pushError("disconnected: " + render.Line(e.Err.Error()))
 		}
 	case client.StateReconnecting:
-		m.retryErr = e.Err
+		m.retryAt = time.Now().Add(e.RetryIn)
+		// Only a session that got as far as a subscribe can be
+		// dropped; a first dial that fails has nothing to mark.
+		m.dropped = m.noticed
 	}
 	if e.Gap {
 		m.tr.Append(transcript.Row{Kind: transcript.Gap, At: time.Now()})
@@ -542,8 +554,9 @@ func (m *Model) handleEvent(e client.Event) {
 	case client.BackfillDone:
 		// Below the history so it is the first thing read on join, like
 		// the site's banner, rather than scrolled off by the backfill.
-		if m.motd != "" {
+		if m.motd != "" && m.motd != m.motdShown {
 			m.pushEvent(render.Text(m.motd), 0)
+			m.motdShown = m.motd
 		}
 		if !m.joined {
 			m.joined = true
@@ -553,6 +566,12 @@ func (m *Model) handleEvent(e client.Event) {
 			}
 		}
 	case protocol.ServerSubscribedFrame:
+		// A gap row already marks a reconnect that lost messages; one
+		// that lost nothing still gets a mark, or a blip goes unseen.
+		if m.dropped && !e.Gap {
+			m.tr.Append(transcript.Row{Kind: transcript.Reconnected, At: time.Now()})
+		}
+		m.dropped = false
 		m.users = make(map[int64]protocol.ServerSubscribedFrameUserListItem, len(msg.UserList))
 		for _, u := range msg.UserList {
 			m.users[u.UserID] = u
@@ -1247,10 +1266,16 @@ func (m Model) completionRow(c complete.Candidate, active bool, w int) string {
 func (m Model) splashView() string {
 	s := m.splash
 	caption := lipgloss.NewStyle().Width(s.art.W).Align(lipgloss.Center)
-	// One line, like the status bar: a long retry reason would wrap past
+	// Online here means subscribed but not yet handed over: the room
+	// is what is being joined, so say that rather than a bare "online".
+	label := m.stateLabel()
+	if m.state == client.StateOnline {
+		label = "joining #" + m.channel + "…"
+	}
+	// One line, like the status bar: a long stop reason would wrap past
 	// the rows fitSplash reserved and push the hint off the screen. The
 	// transcript row keeps the full reason.
-	label := xansi.Truncate(m.stateLabel(), s.art.W, "…")
+	label = xansi.Truncate(label, s.art.W, "…")
 	block := strings.Join(s.effect.Frame(s.art, s.palette, s.elapsed), "\n") +
 		"\n\n" + caption.Render(m.st.event.Render(label)) +
 		"\n" + caption.Render(m.st.help.Render("any key to skip"))
@@ -1313,8 +1338,10 @@ func (m Model) stateLabel() string {
 	case client.StateOnline:
 		return "online"
 	case client.StateReconnecting:
-		if m.retryErr != nil {
-			return "reconnecting… (" + render.Line(m.retryErr.Error()) + ")"
+		// Rounded up, so the count never reads "0s" while still waiting.
+		if left := time.Until(m.retryAt); left > 0 {
+			return fmt.Sprintf("reconnecting… retry in %ds",
+				int((left+time.Second-1)/time.Second))
 		}
 		return "reconnecting…"
 	case client.StateStopped:

@@ -51,6 +51,11 @@ type Event struct {
 	// Err carries the terminal error when State is StateStopped, or the
 	// reason the last session ended when State is StateReconnecting.
 	Err error
+	// RetryIn is how long the client waits before the next dial, set
+	// when State is StateReconnecting, so the UI can count it down
+	// rather than show Err, which is a raw dial error meant for the
+	// debug log.
+	RetryIn time.Duration
 }
 
 // BackfillDone is emitted as Event.Msg once every message from a
@@ -223,7 +228,7 @@ func (c *Client) Run(ctx context.Context) {
 		}
 		c.log.Info("reconnecting", "after", backoff,
 			"reason", Redact(fmt.Sprint(err)))
-		c.emit(ctx, Event{State: StateReconnecting, Err: err})
+		c.emit(ctx, Event{State: StateReconnecting, Err: err, RetryIn: backoff})
 		select {
 		case <-ctx.Done():
 			return

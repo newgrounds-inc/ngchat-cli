@@ -44,10 +44,40 @@ func TestDrawFormatsSpeaker(t *testing.T) {
 		{"event", event("bob joined"), "bob joined"},
 		{"error", Row{Kind: Error, Text: "send failed"}, "send failed"},
 		{"roster", Row{Kind: Roster, Text: "2 users: ann, bob"}, "2 users: ann, bob"},
-		{"gap", Row{Kind: Gap}, "— reconnected, older messages missing —"},
+		{"gap", Row{Kind: Gap}, "── reconnected · older messages missing ──"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			if got := drawn(tr, tc.row); got != tc.want {
+				t.Errorf("row = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestDividersFillTheWidth: the reconnect rows are rules across the
+// viewport, time included when times are off and left to the prefix
+// when they are on.
+func TestDividersFillTheWidth(t *testing.T) {
+	at := time.Date(2026, 12, 2, 17, 3, 0, 0, time.Local)
+	tests := []struct {
+		name  string
+		row   Row
+		times bool
+		want  string
+	}{
+		{"gap", Row{Kind: Gap, At: at}, false,
+			"── reconnected · older messages missing " + strings.Repeat("─", 20)},
+		{"reconnected", Row{Kind: Reconnected, At: at}, false,
+			"── reconnected 17:03 " + strings.Repeat("─", 39)},
+		{"reconnected with times", Row{Kind: Reconnected, At: at}, true,
+			"17:03 ── reconnected " + strings.Repeat("─", 39)},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			tr := New(theme.Default())
+			tr.Resize(60, 10)
+			tr.SetOptions(Options{ShowTimes: tc.times})
 			if got := drawn(tr, tc.row); got != tc.want {
 				t.Errorf("row = %q, want %q", got, tc.want)
 			}

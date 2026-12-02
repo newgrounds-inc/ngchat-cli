@@ -111,7 +111,7 @@ func TestMOTDFollowsBackfill(t *testing.T) {
 // TestUpdateNotice: a newer-release line that arrives before the first
 // backfill waits for it and lands under the MOTD; one that arrives
 // later lands at once; an empty answer and a reconnect's backfill add
-// nothing.
+// nothing, and an unchanged MOTD is not repeated.
 func TestUpdateNotice(t *testing.T) {
 	const line = "ngchat v1.1.0 is out"
 	update := func(m Model, msg tea.Msg) Model {
@@ -130,11 +130,11 @@ func TestUpdateNotice(t *testing.T) {
 		{"before join", func(m Model) Model {
 			m = update(m, updateMsg(line))
 			return join(join(m))
-		}, []string{"Welcome", line, "Welcome"}},
+		}, []string{"Welcome", line}},
 		{"after join", func(m Model) Model {
 			m = join(m)
 			return join(update(m, updateMsg(line)))
-		}, []string{"Welcome", line, "Welcome"}},
+		}, []string{"Welcome", line}},
 		{"none", func(m Model) Model {
 			return join(update(m, updateMsg("")))
 		}, []string{"Welcome"}},
@@ -151,6 +151,73 @@ func TestUpdateNotice(t *testing.T) {
 			}
 			if !slices.Equal(got, tt.want) {
 				t.Errorf("rows = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestMOTDOnlyWhenChanged: a reconnect repeats the MOTD only when the
+// server's new Authenticated carries a different one.
+func TestMOTDOnlyWhenChanged(t *testing.T) {
+	m := newModel()
+	session := func(motd string) {
+		m.handleEvent(client.Event{Msg: protocol.ServerAuthenticatedFrame{
+			Username: "bob", MOTD: motd}})
+		m.handleEvent(client.Event{Msg: client.BackfillDone{}})
+	}
+	session("Welcome")
+	session("Welcome")
+	session("Maintenance at 9")
+	var got []string
+	for i := range rows(m) {
+		got = append(got, rowText(m, i))
+	}
+	if want := []string{"Welcome", "Maintenance at 9"}; !slices.Equal(got, want) {
+		t.Errorf("rows = %q, want %q", got, want)
+	}
+}
+
+// TestReconnectMarks: a reconnect that lost nothing gets a Reconnected
+// divider, one that lost messages only the Gap divider, and the first
+// subscribe of a run neither.
+func TestReconnectMarks(t *testing.T) {
+	subscribed := protocol.ServerSubscribedFrame{}
+	tests := []struct {
+		name   string
+		events []client.Event
+		want   []transcript.Kind
+	}{
+		{"first join", []client.Event{
+			{State: client.StateOnline, Msg: subscribed},
+		}, nil},
+		{"first join after a failed dial", []client.Event{
+			{State: client.StateReconnecting},
+			{State: client.StateOnline, Msg: subscribed},
+		}, nil},
+		{"blip", []client.Event{
+			{State: client.StateOnline, Msg: subscribed},
+			{State: client.StateReconnecting},
+			{State: client.StateOnline, Msg: subscribed},
+		}, []transcript.Kind{transcript.Reconnected}},
+		{"gap", []client.Event{
+			{State: client.StateOnline, Msg: subscribed},
+			{State: client.StateReconnecting},
+			{State: client.StateReconnecting},
+			{State: client.StateOnline, Msg: subscribed, Gap: true},
+		}, []transcript.Kind{transcript.Gap}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			m := newModel()
+			for _, e := range tc.events {
+				m.handleEvent(e)
+			}
+			var got []transcript.Kind
+			for _, r := range rows(m) {
+				got = append(got, r.Kind)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("row kinds = %v, want %v", got, tc.want)
 			}
 		})
 	}
@@ -210,6 +277,11 @@ func TestStateLabel(t *testing.T) {
 		{"online", client.Event{State: client.StateOnline}, "online"},
 		{"reconnecting", client.Event{State: client.StateReconnecting},
 			"reconnecting…"},
+		// The raw dial error never reaches the bar; the countdown does,
+		// rounded up.
+		{"reconnecting with a wait", client.Event{State: client.StateReconnecting,
+			Err:     errors.New("dialing ws://127.0.0.1:1: failed to WebSocket dial"),
+			RetryIn: 3500 * time.Millisecond}, "reconnecting… retry in 4s"},
 		{"stopped", client.Event{State: client.StateStopped}, "disconnected"},
 	}
 

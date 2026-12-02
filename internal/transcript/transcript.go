@@ -56,8 +56,12 @@ const (
 	// carries its own dimming for away users.
 	Roster
 	// Gap marks a reconnect whose backfill did not overlap what was
-	// already shown; older messages are gone.
+	// already shown; older messages are gone. Drawn as a divider.
 	Gap
+	// Reconnected marks a reconnect that lost nothing, so a reader can
+	// still tell a blip happened. Drawn as a faint divider with the
+	// time, from At.
+	Reconnected
 )
 
 // Row is one entry in the transcript. HTML is for Chat, Me, Slap,
@@ -303,6 +307,17 @@ func (t Transcript) wrap(r Row) []string {
 	return strings.Split(w.Render(t.draw(r)), "\n")
 }
 
+// divider draws label as a faint rule filling the rest of the line
+// after prefix, so a reconnect reads as a break in the transcript
+// rather than as one more event. Too narrow a viewport keeps the
+// label whole and lets it wrap.
+func (t Transcript) divider(prefix, label string) string {
+	line := "── " + label + " "
+	fill := t.vp.Width() - lipgloss.Width(prefix) - lipgloss.Width(line)
+	line += strings.Repeat("─", max(fill, 2))
+	return t.st.event.Render(line)
+}
+
 // draw renders one row as a single styled string.
 func (t Transcript) draw(r Row) string {
 	prefix := ""
@@ -311,7 +326,13 @@ func (t Transcript) draw(r Row) string {
 	}
 	switch r.Kind {
 	case Gap:
-		return prefix + t.st.event.Render("— reconnected, older messages missing —")
+		return prefix + t.divider(prefix, "reconnected · older messages missing")
+	case Reconnected:
+		label := "reconnected"
+		if !t.opts.ShowTimes {
+			label += " " + r.At.Local().Format("15:04")
+		}
+		return prefix + t.divider(prefix, label)
 	case Event:
 		return prefix + t.st.event.Render(r.Text)
 	case Error:
