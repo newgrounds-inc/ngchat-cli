@@ -74,6 +74,20 @@ the cap drops a group's first row, `Append` re-draws the new oldest
 row so it names its speaker. Rows without a speaker start where the
 name column does; errors lead with `✕` for the same `NO_COLOR` reason.
 
+A row on a different local date from the dated row before it is led
+by a day divider, `── Wed 2 Dec ──` (the year added only when it
+changed), so a backfill from yesterday does not read as today. The
+divider is drawn as part of that row's lines, not held as a row, so it
+costs the cap nothing and `Rows()` never shows it. The first row held
+is compared with `SetToday`, the date the UI launched on, so a session
+opening on a backfill that is all yesterday's says so; the transcript
+still never reads the clock. A cap trim redraws through the new
+first dated row, which then compares with that date too. `Unread`, `Gap`, `Reconnected`
+and a zero `At` are skipped on both sides: they are stamped when
+something happened to the reader, and a reconnect's divider arrives
+stamped now ahead of a backfill that may reach back past midnight. A
+divider also breaks grouping, so the row under it names its speaker.
+
 Below 60 columns rows fall back to the inline `<name> body` layout,
 wrapped to the full width with no grouping. Message HTML draws with
 `render.FromTheme`, so links, code and emotes follow the theme.

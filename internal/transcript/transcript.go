@@ -210,6 +210,9 @@ type Transcript struct {
 	gutter int
 	vp     viewport.Model
 	sized  bool
+	// today is the caller's date for the first held row to differ from;
+	// zero gives that row no day divider.
+	today time.Time
 }
 
 // New builds an empty transcript drawing with the theme's roles.
@@ -271,8 +274,17 @@ func (t *Transcript) Append(r Row) {
 			t.starts[i] -= cut
 		}
 		// The new oldest row may have been grouped under a speaker who
-		// just fell off; it has to name them now.
-		t.redraw(0)
+		// just fell off; it has to name them now. The first dated row,
+		// which may sit behind an undated marker, now compares with
+		// today rather than a row that fell off, so it may gain its
+		// day divider. The row being appended is not drawn yet, so the
+		// walk stops short of it.
+		for i := range t.starts {
+			t.redraw(i)
+			if dated(t.rows[i]) {
+				break
+			}
+		}
 	}
 	t.starts = append(t.starts, len(t.lines))
 	t.lines = append(t.lines, t.wrap(len(t.rows)-1)...)
@@ -369,6 +381,19 @@ func (t *Transcript) SetOptions(o Options) {
 // (Event, Error, Roster) keeps the colors it was rendered with.
 func (t *Transcript) SetTheme(th theme.Theme) {
 	t.st = newStyles(th)
+	if t.sized {
+		t.rebuild(t.locate())
+	}
+}
+
+// SetToday gives the transcript the date the reader is on, which the
+// first held row is compared with: one from an earlier day is led by
+// its day divider, so a backfill that is all yesterday's says so. The
+// transcript never reads the clock itself. The UI sets it once at
+// launch; a session that runs past midnight is still marked by the
+// divider above the first row of the new day.
+func (t *Transcript) SetToday(now time.Time) {
+	t.today = now
 	if t.sized {
 		t.rebuild(t.locate())
 	}
@@ -495,8 +520,13 @@ func labelWidth(r Row) int { return lipgloss.Width(label(r)) }
 // highlighted name is the cue that survives NO_COLOR, so it is drawn
 // even under the same speaker. DMs, which the UI always marks as
 // mentions, still group; their bar and the first row's tag carry it.
+// A day divider breaks the run too, so the first row under it names
+// its speaker.
 func (t Transcript) grouped(i int) bool {
 	if i == 0 {
+		return false
+	}
+	if _, ok := t.newDay(i); ok {
 		return false
 	}
 	r, prev := t.rows[i], t.rows[i-1]
@@ -511,8 +541,77 @@ func (t Transcript) grouped(i int) bool {
 func (t Transcript) wide() bool { return t.vp.Width() >= gutterBelow }
 
 // wrap draws row i and splits it into screen lines at the viewport
-// width.
+// width, led by a day divider when the row starts a new local date.
 func (t Transcript) wrap(i int) []string {
+	lines := t.wrapRow(i)
+	if label, ok := t.newDay(i); ok {
+		lead := " "
+		if !t.wide() {
+			lead = ""
+		}
+		day := hang(lead, lead, t.divider(lead, label, t.st.event), t.vp.Width())
+		lines = append(day, lines...)
+	}
+	return lines
+}
+
+// newDay reports whether row i starts a local date, and the divider
+// label naming it: a dated row does when its date differs from the
+// dated row before it, and the first one held does when it differs
+// from the caller's today (SetToday), so a session that opens on
+// yesterday's backfill says so while one opening on today stays
+// unmarked. The year is added only when it changed.
+// Rows stamped when something happened to the reader rather than when
+// the line was said are skipped on both sides: Unread (when they looked
+// away), and Gap and Reconnected, which arrive stamped now ahead of a
+// backfill that may reach back past midnight. A zero At is skipped too.
+func (t Transcript) newDay(i int) (string, bool) {
+	r := t.rows[i]
+	if !dated(r) {
+		return "", false
+	}
+	for j := i - 1; j >= 0; j-- {
+		prev := t.rows[j]
+		if !dated(prev) {
+			continue
+		}
+		y, m, d := r.At.Local().Date()
+		py, pm, pd := prev.At.Local().Date()
+		switch {
+		case y != py:
+			return r.At.Local().Format("Mon 2 Jan 2006"), true
+		case m != pm || d != pd:
+			return r.At.Local().Format("Mon 2 Jan"), true
+		}
+		return "", false
+	}
+	if t.today.IsZero() {
+		return "", false
+	}
+	y, m, d := r.At.Local().Date()
+	ty, tm, td := t.today.Local().Date()
+	switch {
+	case y != ty:
+		return r.At.Local().Format("Mon 2 Jan 2006"), true
+	case m != tm || d != td:
+		return r.At.Local().Format("Mon 2 Jan"), true
+	}
+	return "", false
+}
+
+// dated reports whether r's At says when its line was said, so it can
+// start or continue a day.
+func dated(r Row) bool {
+	switch r.Kind {
+	case Unread, Gap, Reconnected:
+		return false
+	}
+	return !r.At.IsZero()
+}
+
+// wrapRow draws row i alone, without the day divider wrap may put
+// above it.
+func (t Transcript) wrapRow(i int) []string {
 	if k := t.rows[i].Kind; k == MOTD || k == Card {
 		// The box needs a line per border, so neither layout's
 		// one-string-per-row drawing fits it; it only moves where it

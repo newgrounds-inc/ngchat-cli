@@ -739,6 +739,105 @@ func TestWideBodyUsesThemeRoles(t *testing.T) {
 	}
 }
 
+// TestDayDivider: a row on a new local date is led by a divider naming
+// it, the year only when that changed too, and the first row under it
+// names its speaker even when the speaker is the same. The first row
+// held gets one only when it is not from today, and the Unread mark
+// and reconnect dividers, stamped when they happened to the reader,
+// are not dates.
+func TestDayDivider(t *testing.T) {
+	day1 := time.Date(2026, 12, 1, 23, 58, 0, 0, time.Local)
+	day2 := time.Date(2026, 12, 2, 0, 1, 0, 0, time.Local)
+	day3 := time.Date(2027, 1, 1, 9, 0, 0, 0, time.Local)
+	at := func(r Row, when time.Time) Row { r.At = when; return r }
+	tests := []struct {
+		name  string
+		width int
+		today time.Time
+		rows  []Row
+		want  []string
+	}{
+		{"wide", 60, time.Time{}, []Row{
+			at(chat("ann", "late"), day1),
+			at(chat("ann", "early"), day2),
+			at(chat("ann", "same day"), day2),
+			at(event("bob joined"), day3),
+		}, []string{
+			" ann │ late",
+			" ── Wed 2 Dec " + strings.Repeat("─", 46),
+			" ann │ early",
+			"     │ same day",
+			" ── Fri 1 Jan 2027 " + strings.Repeat("─", 41),
+			" bob joined",
+		}},
+		{"narrow", 30, time.Time{}, []Row{
+			at(chat("ann", "late"), day1),
+			at(chat("ann", "early"), day2),
+		}, []string{
+			"<ann> late",
+			"── Wed 2 Dec " + strings.Repeat("─", 17),
+			"<ann> early",
+		}},
+		// The Unread mark, stamped today, sits between two of
+		// yesterday's rows: no divider either side of it.
+		{"unread skipped", 60, time.Time{}, []Row{
+			at(chat("ann", "late"), day1),
+			{Kind: Unread, At: day2},
+			at(chat("bob", "later"), day1),
+		}, []string{
+			" ann │ late",
+			" ── new since 00:01 " + strings.Repeat("─", 40),
+			" bob │ later",
+		}},
+		// A reconnect after midnight: the divider is stamped today but
+		// the backfill behind it is last night's, so the date changes
+		// once, at today's first line, rather than going back and forth.
+		{"reconnect over midnight", 60, time.Time{}, []Row{
+			at(chat("ann", "late"), day1),
+			{Kind: Reconnected, At: day2},
+			at(chat("bob", "backfilled"), day1),
+			at(chat("bob", "early"), day2),
+		}, []string{
+			" ann │ late",
+			" ── reconnected 00:01 " + strings.Repeat("─", 38),
+			" bob │ backfilled",
+			" ── Wed 2 Dec " + strings.Repeat("─", 46),
+			" bob │ early",
+		}},
+		{"backfill all from before today", 60, day2, []Row{
+			at(chat("ann", "late"), day1),
+		}, []string{
+			" ── Tue 1 Dec " + strings.Repeat("─", 46),
+			" ann │ late",
+		}},
+		{"first row from today", 60, day2, []Row{
+			at(chat("ann", "early"), day2),
+		}, []string{
+			" ann │ early",
+		}},
+		{"first row from last year", 60, day3, []Row{
+			at(chat("ann", "late"), day1),
+		}, []string{
+			" ── Tue 1 Dec 2026 " + strings.Repeat("─", 41),
+			" ann │ late",
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			tr := New(theme.Default())
+			tr.SetToday(tc.today)
+			tr.Resize(tc.width, 20)
+			for _, r := range tc.rows {
+				tr.Append(r)
+			}
+			if got := screen(tr); !slices.Equal(got, tc.want) {
+				t.Errorf("screen =\n%s\nwant\n%s",
+					strings.Join(got, "\n"), strings.Join(tc.want, "\n"))
+			}
+		})
+	}
+}
+
 // TestOptionsBeforeResize: options set before the first size, as the
 // UI does for NGCHAT_TIMES, draw with that size.
 func TestOptionsBeforeResize(t *testing.T) {
@@ -748,5 +847,40 @@ func TestOptionsBeforeResize(t *testing.T) {
 	tr.Resize(60, 3)
 	if got := screen(tr); len(got) != 1 || !strings.HasPrefix(got[0], " 13:05") {
 		t.Errorf("screen = %q, want the row timestamped", got)
+	}
+}
+
+// TestTrimDatesFirstRowBehindMarker: when the cap leaves an undated
+// marker as the oldest row, the dated row behind it now compares with
+// today and gains its day divider without waiting for a rebuild.
+func TestTrimDatesFirstRowBehindMarker(t *testing.T) {
+	day1 := time.Date(2026, 12, 1, 23, 58, 0, 0, time.Local)
+	day2 := time.Date(2026, 12, 2, 0, 1, 0, 0, time.Local)
+	tr := New(theme.Default())
+	tr.SetToday(day2)
+	// Filled before sizing, so the rows are drawn once.
+	tr.Append(Row{Kind: Chat, Username: "ann", HTML: "first", At: day1})
+	tr.Append(Row{Kind: Reconnected, At: day2})
+	for i := 2; i < MaxRows; i++ {
+		tr.Append(Row{Kind: Chat, Username: "bob", HTML: "old", At: day1})
+	}
+	tr.Resize(60, 3)
+	tr.Append(Row{Kind: Chat, Username: "bob", HTML: "old", At: day1})
+	if got := plain(tr.lines[1]); !strings.Contains(got, "Tue 1 Dec") {
+		t.Errorf("line under the marker = %q, want the day divider", got)
+	}
+}
+
+// TestTrimWithNoDatedRow: a trim over a buffer with no dated row walks
+// every drawn row and stops short of the one being appended, which has
+// no lines yet.
+func TestTrimWithNoDatedRow(t *testing.T) {
+	tr := New(theme.Default())
+	tr.Resize(60, 3)
+	for range MaxRows + 1 {
+		tr.Append(Row{Kind: Event, Text: "x"})
+	}
+	if got := len(tr.Rows()); got != MaxRows {
+		t.Errorf("rows = %d, want %d", got, MaxRows)
 	}
 }

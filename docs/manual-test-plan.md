@@ -193,6 +193,11 @@ screen or a reconnect loop.
       view does not jump to the bottom).
 - [ ] `ctrl+t` shows `HH:MM` local-time prefixes; toggles off again.
       `NGCHAT_TIMES=1 ngchat` opens with them on.
+- [ ] Joining when the backfill spans midnight (or the clock passing
+      midnight mid-session): a `── Ddd D Mon ──` divider sits above the
+      first row of the new day, and that row names its speaker. A
+      quiet room whose whole backfill is from an earlier day opens with
+      that day's divider at the top.
 - [ ] `esc` does nothing (it used to quit).
 - [ ] `/quit` and `ctrl+d` on an empty line both leave, nothing posted
       to the room; `ctrl+d` mid-draft deletes forward instead. The

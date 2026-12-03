@@ -25,6 +25,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   its label, as on the web.
 - `ctrl+t` toggles server timestamps, shown in the local zone;
   `NGCHAT_TIMES=1` starts with them on ([#25]).
+- A day divider (`── Wed 2 Dec ──`) leads the first row on each new
+  local date, so yesterday's backfill no longer reads as today's
+  ([#25]).
 - `↑`/`↓` scroll the transcript a line at a time, and so does the mouse
   wheel in terminals that send it as arrows in full-screen apps (such
   as Ghostty). The mouse is never captured, so text selection and

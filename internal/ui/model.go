@@ -324,6 +324,7 @@ func New(chat *client.Client, opts Options) Model {
 		m.conn = chat
 	}
 	m.tr.SetOptions(transcript.Options{ShowTimes: opts.ShowTimes})
+	m.tr.SetToday(time.Now())
 	if opts.Splash != nil {
 		m.splash = &splashState{
 			effect:  opts.Splash,
