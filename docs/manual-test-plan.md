@@ -192,6 +192,7 @@ screen or a reconnect loop.
       same row at the top of the screen (rows above grow or shrink; the
       view does not jump to the bottom).
 - [ ] `ctrl+t` shows `HH:MM` local-time prefixes; toggles off again.
+      `NGCHAT_TIMES=1 ngchat` opens with them on.
 - [ ] `esc` does nothing (it used to quit).
 - [ ] `/quit` and `ctrl+d` on an empty line both leave, nothing posted
       to the room; `ctrl+d` mid-draft deletes forward instead. The

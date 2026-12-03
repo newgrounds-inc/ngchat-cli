@@ -163,6 +163,9 @@ type Options struct {
 	// for one. Lines written to it with no form up wait for the join
 	// and land in the transcript, like the release notice.
 	Door *Door
+	// ShowTimes starts the transcript with timestamps on; ctrl+t still
+	// toggles them. It is how NGCHAT_TIMES outlives a launch.
+	ShowTimes bool
 }
 
 // splashState is the opening animation in flight. The clock is the
@@ -320,6 +323,7 @@ func New(chat *client.Client, opts Options) Model {
 	if chat != nil {
 		m.conn = chat
 	}
+	m.tr.SetOptions(transcript.Options{ShowTimes: opts.ShowTimes})
 	if opts.Splash != nil {
 		m.splash = &splashState{
 			effect:  opts.Splash,

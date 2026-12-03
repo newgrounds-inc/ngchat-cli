@@ -137,6 +137,7 @@ func main() {
 		},
 		quiet: *quiet, debug: *debug, theme: look, lightTheme: lightLook, splash: opening,
 		checkUpdate: os.Getenv("NGCHAT_NO_UPDATE_CHECK") == "",
+		showTimes:   os.Getenv("NGCHAT_TIMES") != "",
 	})
 	abandoned := errors.Is(err, errAbandoned)
 	switch {
@@ -254,6 +255,7 @@ type chatOptions struct {
 	// checkUpdate asks GitHub, at most daily, whether a newer release
 	// is out (ADR 0011).
 	checkUpdate bool
+	showTimes   bool // NGCHAT_TIMES: timestamps on from launch
 }
 
 // pickTheme resolves NGCHAT_THEME. Empty is the default, with the light
@@ -316,7 +318,7 @@ func runChat(ctx context.Context, opts chatOptions) (logPath string, err error) 
 	profile := colorprofile.Detect(os.Stdout, os.Environ())
 	uiOpts := ui.Options{Channel: run.Channel, Quiet: opts.quiet,
 		Theme: opts.theme.ForProfile(profile), Splash: opts.splash,
-		Start: start, Door: opts.door}
+		Start: start, Door: opts.door, ShowTimes: opts.showTimes}
 	if opts.lightTheme.Name != "" {
 		uiOpts.LightTheme = opts.lightTheme.ForProfile(profile)
 	}
@@ -563,6 +565,8 @@ environment:
                           terminal); dark: %s;
                           light: %s
   NGCHAT_NO_SPLASH        set to skip the opening animation
+  NGCHAT_TIMES            set to show timestamps from launch (ctrl+t
+                          toggles them)
   NGCHAT_NO_UPDATE_CHECK  set to stop the daily check for a newer release
 
 Both URLs must be wss/https unless the host is loopback, and the chat

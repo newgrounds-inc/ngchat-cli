@@ -23,7 +23,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   highlight and drops the bell. A backfilled mention never rings.
 - OSC 8 hyperlinks for links and mentions; a labelled link shows only
   its label, as on the web.
-- `ctrl+t` toggles server timestamps, shown in the local zone.
+- `ctrl+t` toggles server timestamps, shown in the local zone;
+  `NGCHAT_TIMES=1` starts with them on ([#25]).
 - `↑`/`↓` scroll the transcript a line at a time, and so does the mouse
   wheel in terminals that send it as arrows in full-screen apps (such
   as Ghostty). The mouse is never captured, so text selection and
@@ -187,3 +188,4 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 [#13]: https://github.com/newgrounds-inc/ngchat-cli/issues/13
 [#19]: https://github.com/newgrounds-inc/ngchat-cli/issues/19
 [#23]: https://github.com/newgrounds-inc/ngchat-cli/issues/23
+[#25]: https://github.com/newgrounds-inc/ngchat-cli/issues/25

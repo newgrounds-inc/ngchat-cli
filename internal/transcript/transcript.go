@@ -354,7 +354,11 @@ func (t *Transcript) SetOptions(o Options) {
 	}
 	a := t.locate()
 	t.opts = o
-	t.rebuild(a)
+	// Before the first Resize there is nothing drawn; that Resize draws
+	// every row with the new options.
+	if t.sized {
+		t.rebuild(a)
+	}
 }
 
 // SetTheme redraws every row in t's roles around the reader's anchor.

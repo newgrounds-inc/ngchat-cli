@@ -578,6 +578,22 @@ func TestTimestampToggle(t *testing.T) {
 	}
 }
 
+// TestShowTimesOption: Options.ShowTimes (NGCHAT_TIMES) starts with
+// times on, and ctrl+t still turns them off.
+func TestShowTimesOption(t *testing.T) {
+	m := sized(New(nil, Options{Channel: "general", ShowTimes: true}), 80, 24)
+	at := time.Date(2026, 9, 2, 13, 5, 0, 0, time.Local)
+	m.handleEvent(client.Event{Msg: protocol.Message{Name: "message",
+		Username: "bob", Message: "hi", ServerTime: at.UnixMilli()}})
+	if v := plain(m.content()); !strings.Contains(v, "13:05  bob │ hi") {
+		t.Errorf("screen at launch = %q, want times", v)
+	}
+	m = press(m, tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})
+	if v := plain(m.content()); strings.Contains(v, "13:05") {
+		t.Errorf("screen after ctrl+t = %q, want no times", v)
+	}
+}
+
 // TestSpoilerToggle: ctrl+s drives the transcript's reveal option.
 func TestSpoilerToggle(t *testing.T) {
 	m := sized(newModel(), 80, 24)

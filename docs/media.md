@@ -41,9 +41,10 @@ few minutes.
 session on the real site. It builds ngchat from the checkout (or runs
 `-ngchat PATH`), passes anything after `--` to it, and gives it a
 throwaway home directory, so it never touches your keyring, config or
-update cache. `NGCHAT_THEME`, `NGCHAT_NO_SPLASH` and `NO_COLOR` pass
-through. Pass `-debug` after `--` and the home is kept, with its path
-printed on exit, since the debug log is written inside it.
+update cache. `NGCHAT_THEME`, `NGCHAT_NO_SPLASH`, `NGCHAT_TIMES` and
+`NO_COLOR` pass through. Pass `-debug` after `--` and the home is
+kept, with its path printed on exit, since the debug log is written
+inside it.
 
 What you send comes back as yours, `:shortname:` emoji included; `/me`
 is echoed as an action and any other command gets a one-line notice.

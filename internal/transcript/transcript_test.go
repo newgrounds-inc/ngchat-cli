@@ -738,3 +738,15 @@ func TestWideBodyUsesThemeRoles(t *testing.T) {
 		t.Errorf("links do not both carry classic secondary: %q", v)
 	}
 }
+
+// TestOptionsBeforeResize: options set before the first size, as the
+// UI does for NGCHAT_TIMES, draw with that size.
+func TestOptionsBeforeResize(t *testing.T) {
+	tr := New(theme.Default())
+	tr.SetOptions(Options{ShowTimes: true})
+	tr.Append(chat("ann", "hi"))
+	tr.Resize(60, 3)
+	if got := screen(tr); len(got) != 1 || !strings.HasPrefix(got[0], " 13:05") {
+		t.Errorf("screen = %q, want the row timestamped", got)
+	}
+}

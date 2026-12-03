@@ -193,6 +193,7 @@ The terminal keeps its own background, so pick one of the right kind.
 | --- | --- |
 | `NGCHAT_THEME` | a theme name (see [Themes](#themes)) |
 | `NGCHAT_NO_SPLASH` | set to skip the opening animation |
+| `NGCHAT_TIMES` | set to show timestamps from launch (`ctrl+t` still toggles them) |
 | `NGCHAT_NO_UPDATE_CHECK` | set to stop the daily check for a newer release |
 | `NO_COLOR` | set to drop color |
 

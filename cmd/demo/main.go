@@ -163,15 +163,16 @@ func isDebugFlag(arg string) bool {
 		value != "false" && value != "0"
 }
 
-// scrubbed drops the NGCHAT_ variables (but NGCHAT_THEME and
-// NGCHAT_NO_SPLASH, which are how a recording picks a look) and the
-// home-directory ones, so the run cannot reach the user's own setup.
+// scrubbed drops the NGCHAT_ variables (but NGCHAT_THEME,
+// NGCHAT_NO_SPLASH and NGCHAT_TIMES, which are how a recording picks a
+// look) and the home-directory ones, so the run cannot reach the
+// user's own setup.
 func scrubbed(env []string) []string {
 	var out []string
 	for _, kv := range env {
 		k, _, _ := strings.Cut(kv, "=")
 		switch {
-		case k == "NGCHAT_THEME", k == "NGCHAT_NO_SPLASH":
+		case k == "NGCHAT_THEME", k == "NGCHAT_NO_SPLASH", k == "NGCHAT_TIMES":
 		case strings.HasPrefix(k, "NGCHAT_"), strings.HasPrefix(k, "XDG_"),
 			k == "HOME", strings.EqualFold(k, "USERPROFILE"),
 			strings.EqualFold(k, "APPDATA"), strings.EqualFold(k, "LOCALAPPDATA"):
