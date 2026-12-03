@@ -558,6 +558,56 @@ func TestMOTDBox(t *testing.T) {
 	}
 }
 
+// TestCardBox: a Card draws in the MOTD's box under its own title, the
+// definitions in one column, and one too long for the box wraps under
+// its own start rather than under the terms. Too narrow for that
+// column, definitions move under their terms.
+func TestCardBox(t *testing.T) {
+	card := Row{Kind: Card, Title: "keys", At: when,
+		Text: "enter\tsend\nctrl+c\tquit, or ctrl+d on an empty line"}
+	tests := []struct {
+		name  string
+		width int
+		want  []string
+	}{
+		{"fits", 50, []string{
+			"╭─ keys ─────────────────────────────────────────╮",
+			"│ enter   send                                   │",
+			"│ ctrl+c  quit, or ctrl+d on an empty line       │",
+			"╰────────────────────────────────────────────────╯",
+		}},
+		{"wraps under its column", 30, []string{
+			"╭─ keys ─────────────────────╮",
+			"│ enter   send               │",
+			"│ ctrl+c  quit, or ctrl+d on │",
+			"│         an empty line      │",
+			"╰────────────────────────────╯",
+		}},
+		{"too narrow for the box", 9, []string{
+			"keys",
+			"enter",
+			"  send",
+			"ctrl+c",
+			"  quit,",
+			"  or",
+			"  ctrl+d",
+			"  on an",
+			"  empty",
+			"  line",
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			tr := New(theme.Default())
+			tr.Resize(tc.width, 20)
+			tr.Append(card)
+			if got := screen(tr); !slices.Equal(got, tc.want) {
+				t.Errorf("screen =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(tc.want, "\n"))
+			}
+		})
+	}
+}
+
 // TestNarrowFallsBackInline: below gutterBelow columns the name column
 // would leave the body too little room, so rows draw as "<name> body".
 func TestNarrowFallsBackInline(t *testing.T) {

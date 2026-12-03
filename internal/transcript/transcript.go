@@ -82,6 +82,12 @@ const (
 	// one; appending another removes the old one, so the mark moves
 	// rather than piling up.
 	Unread
+	// Card is a local reference card, such as the key list: plain Text,
+	// one "term\tdefinition" entry per line, drawn in the MOTD's box
+	// under Title so it reads as something to look up rather than
+	// something said. The transcript aligns the definitions itself, so
+	// one that wraps hangs under its own column, never under the terms.
+	Card
 )
 
 // ChurnWindow is how close a Left must follow its user's Joined for
@@ -105,10 +111,11 @@ const (
 
 // Row is one entry in the transcript. HTML is for Chat, Me, Slap,
 // Server, DM and MOTD and is converted on every draw so a reveal can show
-// what a hidden spoiler held; Text is for Event, Error and Roster and
-// must already be rendered and sanitized. Username is the speaker, or
-// for Joined and Left who came or went. At is always the caller's: the
-// transcript never substitutes the current time.
+// what a hidden spoiler held; Text is for Event, Error, Roster and Card
+// and must already be rendered and sanitized. Title is Card's box
+// title. Username is the speaker, or for Joined and Left who came or
+// went. At is always the caller's: the transcript never substitutes
+// the current time.
 type Row struct {
 	Kind     Kind
 	Username string
@@ -118,6 +125,7 @@ type Row struct {
 	Spoiler  bool
 	HTML     string
 	Text     string
+	Title    string
 	At       time.Time
 }
 
@@ -501,7 +509,7 @@ func (t Transcript) wide() bool { return t.vp.Width() >= gutterBelow }
 // wrap draws row i and splits it into screen lines at the viewport
 // width.
 func (t Transcript) wrap(i int) []string {
-	if t.rows[i].Kind == MOTD {
+	if k := t.rows[i].Kind; k == MOTD || k == Card {
 		// The box needs a line per border, so neither layout's
 		// one-string-per-row drawing fits it; it only moves where it
 		// starts.
@@ -691,8 +699,9 @@ func (t Transcript) drawWide(i int) []string {
 	return hang(first, rest, t.body(r), width)
 }
 
-// boxed draws the MOTD as a rounded box after lead, filling the rest
-// of the line, with the time (when shown) before the top border:
+// boxed draws the MOTD, or a Card under its own title, as a rounded
+// box after lead, filling the rest of the line, with the time (when
+// shown) before the top border:
 //
 //	13:05  ╭─ message of the day ─────────────╮
 //	       │ Welcome to NG Chat, wrapped       │
@@ -707,29 +716,77 @@ func (t Transcript) boxed(r Row, lead string) []string {
 		lead += t.st.time.Render(s) + "  "
 	}
 	blank := strings.Repeat(" ", lipgloss.Width(lead))
-	const title = " message of the day "
-	text := t.st.body.Text(r.HTML)
+	title := " message of the day "
+	if r.Kind == Card {
+		title = " " + r.Title + " "
+	}
+	// body wraps the row's content to width, one string per line.
+	body := func(width int) []string {
+		if r.Kind == Card {
+			return cardLines(r.Text, width)
+		}
+		return strings.Split(lipgloss.NewStyle().Width(width).
+			Render(t.st.body.Text(r.HTML)), "\n")
+	}
 	// inner is the body's width between "│ " and " │". A viewport too
 	// narrow to frame the title drops the frame rather than clip the
 	// body, which the viewport would otherwise cut with no way back.
 	inner := t.vp.Width() - lipgloss.Width(lead) - 4
 	if inner <= lipgloss.Width(title) {
 		out := []string{"", lead + t.st.title.Render(strings.TrimSpace(title))}
-		out = append(out, hang(blank, blank, text, t.vp.Width())...)
+		for _, l := range body(max(1, t.vp.Width()-len(blank))) {
+			out = append(out, blank+l)
+		}
 		return append(out, "")
 	}
 	f := t.st.frame
 	top := f.Render("╭─") + t.st.title.Render(title) +
 		f.Render(strings.Repeat("─", inner+1-lipgloss.Width(title))+"╮")
 	out := []string{"", lead + top}
-	body := lipgloss.NewStyle().Width(inner).Render(text)
-	for _, l := range strings.Split(body, "\n") {
+	for _, l := range body(inner) {
 		l += strings.Repeat(" ", max(0, inner-lipgloss.Width(l)))
 		out = append(out, blank+f.Render("│ ")+l+f.Render(" │"))
 	}
 	bottom := f.Render("╰" + strings.Repeat("─", inner+2) + "╯")
 	return append(out, blank+bottom, "")
 }
+
+// cardLines lays out a Card's "term\tdefinition" lines in width: the
+// terms padded to one column, each definition wrapped with a hanging
+// indent under its own start. Where that leaves a definition under
+// minCardRoom cells, each goes on the lines under its term instead, so
+// a tiny window never wraps one a letter at a time. A line with no tab
+// wraps as it is.
+func cardLines(text string, width int) []string {
+	entries := strings.Split(text, "\n")
+	col := 0
+	for _, e := range entries {
+		if term, _, ok := strings.Cut(e, "\t"); ok {
+			col = max(col, lipgloss.Width(term))
+		}
+	}
+	var out []string
+	for _, e := range entries {
+		term, def, ok := strings.Cut(e, "\t")
+		if !ok {
+			out = append(out, hang("", "", e, width)...)
+			continue
+		}
+		if width-col-2 < minCardRoom {
+			out = append(out, hang("", "", term, width)...)
+			out = append(out, hang("  ", "  ", def, width)...)
+			continue
+		}
+		first := term + strings.Repeat(" ", col-lipgloss.Width(term)+2)
+		out = append(out, hang(first,
+			strings.Repeat(" ", lipgloss.Width(first)), def, width)...)
+	}
+	return out
+}
+
+// minCardRoom is the narrowest a Card definition's column may be before
+// definitions move under their terms.
+const minCardRoom = 10
 
 // speaker is the styled name column, cut to fit the gutter. A DM's
 // tag is kept whole and the name gives up the room; the gutter is at

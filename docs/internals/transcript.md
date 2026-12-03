@@ -28,6 +28,13 @@ the wide layout and at column 0 in the narrow one. A viewport too
 narrow to frame the title (under about 25 columns) drops the frame and
 draws the bold title over the wrapped body, so no text is clipped.
 
+`Card` is a local reference card (the key list): plain `Text`, one
+`term\tdefinition` entry per line, drawn in the MOTD's box under the
+row's `Title`, so it reads as something to look up rather than
+something said. The transcript pads the terms to one column and wraps
+each definition with a hanging indent at its start (`cardLines`), so
+a narrow box never puts a definition's tail under the terms.
+
 `Unread` is the divider the UI places where the reader stopped
 reading. The transcript holds at most one: appending another deletes
 the old one and rebuilds the line table around the anchor, once per
