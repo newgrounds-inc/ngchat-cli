@@ -65,10 +65,6 @@ order worth taking them:
   the client emitted classified, sanitized chat events, a protocol
   change (ADR 0002) would stop at `client`, and `Init`/`waitEvent`
   (0% covered) could be driven through `Update`.
-- **`render` colors by theme role** (worth exploring, small). Links,
-  inline code and emote codes still use ANSI slots 11/12/13 next to a
-  themed speaker name; the gap ADR 0005 left. Build the renderer from
-  three roles the way `splash.Palette` is mapped from a theme.
 - **Inject a clock into `client.session`** (speculative). The renewal
   budget and reconnect backoff read real time, so the suite spends
   ~5 s in sleeps and `quietFor(200ms)` silences. Shape is fine; only

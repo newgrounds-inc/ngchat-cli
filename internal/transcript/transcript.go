@@ -22,6 +22,7 @@ import (
 
 	"charm.land/bubbles/v2/viewport"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/newgrounds-inc/ngchat-cli/internal/render"
 	"github.com/newgrounds-inc/ngchat-cli/internal/theme"
@@ -62,13 +63,43 @@ const (
 	// still tell a blip happened. Drawn as a faint divider with the
 	// time, from At.
 	Reconnected
+	// Joined is Username arriving in the channel, drawn as an event.
+	Joined
+	// Left is Username leaving. Appended within ChurnWindow of a Joined
+	// from the same user, it is not added: the Joined row becomes
+	// JoinedLeft instead.
+	Left
+	// JoinedLeft is a join and a leave from one user close together,
+	// collapsed into one faint centered row so a flaky connection does
+	// not fill the screen with pairs. Callers never append it.
+	JoinedLeft
+)
+
+// ChurnWindow is how close a Left must follow its user's Joined for
+// the two to collapse into one JoinedLeft row. A tab opened by mistake
+// or a client that fails right after joining comes and goes inside a
+// few seconds; a real visit lasts longer.
+const ChurnWindow = 10 * time.Second
+
+const (
+	// gutterBelow is the viewport width under which rows fall back to
+	// the inline "<name> body" layout: a name column and a hanging
+	// indent leave too little room for the body on a narrow screen.
+	gutterBelow = 60
+	// maxGutter caps the name column, so one long name does not push
+	// every body to the right. Longer names are cut with an ellipsis.
+	maxGutter = 16
+	// sep is drawn between the name column and the body on every line
+	// of a row, which is what makes wrapped lines read as one row.
+	sep = " │ "
 )
 
 // Row is one entry in the transcript. HTML is for Chat, Me, Slap,
 // Server and DM and is converted on every draw so a reveal can show
 // what a hidden spoiler held; Text is for Event, Error and Roster and
-// must already be rendered and sanitized. At is always the caller's:
-// the transcript never substitutes the current time.
+// must already be rendered and sanitized. Username is the speaker, or
+// for Joined and Left who came or went. At is always the caller's: the
+// transcript never substitutes the current time.
 type Row struct {
 	Kind     Kind
 	Username string
@@ -91,13 +122,22 @@ type Options struct {
 // theme so a row names a role and never a color.
 type styles struct {
 	user, modUser, self, mention, dm, event, spoiler, err, time lipgloss.Style
+	// mentionBar and dmBar color the accent bar down the left edge of a
+	// mention and of every DM, the reader's own echoes included.
+	mentionBar, dmBar lipgloss.Style
+	// body converts message HTML with the theme's link, code and emote
+	// colors.
+	body render.Palette
 }
 
 func newStyles(t theme.Theme) styles {
 	faint := lipgloss.NewStyle().Faint(true)
 	return styles{
-		user:    lipgloss.NewStyle().Bold(true).Foreground(t.Username),
-		modUser: lipgloss.NewStyle().Bold(true).Foreground(t.Secondary),
+		mentionBar: lipgloss.NewStyle().Foreground(t.Warning),
+		dmBar:      lipgloss.NewStyle().Foreground(t.Accent),
+		body:       render.FromTheme(t),
+		user:       lipgloss.NewStyle().Bold(true).Foreground(t.Username),
+		modUser:    lipgloss.NewStyle().Bold(true).Foreground(t.Secondary),
 		// Self is the one cool color in a warm transcript, so your own
 		// lines are found at a glance.
 		self: lipgloss.NewStyle().Bold(true).Foreground(t.Info),
@@ -137,6 +177,11 @@ type Transcript struct {
 	// appended before that is drawn on the first Resize.
 	lines  []string
 	starts []int
+	// gutter is the name column's width in the wide layout: the widest
+	// speaker label held, capped at maxGutter. It only grows on Append
+	// (growing rebuilds every row); a rebuild recomputes it, so rows
+	// trimmed off the cap stop counting at the next toggle or resize.
+	gutter int
 	vp     viewport.Model
 	sized  bool
 }
@@ -151,6 +196,16 @@ func New(t theme.Theme) Transcript {
 // even when the cap drops rows above it.
 func (t *Transcript) Append(r Row) {
 	a := t.locate()
+	if r.Kind == Left {
+		if i := t.churned(r); i >= 0 {
+			t.rows[i].Kind = JoinedLeft
+			if t.sized {
+				t.redraw(i)
+				t.show(a)
+			}
+			return
+		}
+	}
 	t.rows = append(t.rows, r)
 	dropped := len(t.rows) - MaxRows
 	if dropped > 0 {
@@ -162,6 +217,10 @@ func (t *Transcript) Append(r Row) {
 	if !t.sized {
 		return
 	}
+	if w := min(labelWidth(r), maxGutter); w > t.gutter {
+		t.rebuild(a)
+		return
+	}
 	if dropped > 0 {
 		cut := t.starts[dropped]
 		t.lines = t.lines[cut:]
@@ -169,10 +228,52 @@ func (t *Transcript) Append(r Row) {
 		for i := range t.starts {
 			t.starts[i] -= cut
 		}
+		// The new oldest row may have been grouped under a speaker who
+		// just fell off; it has to name them now.
+		t.redraw(0)
 	}
 	t.starts = append(t.starts, len(t.lines))
-	t.lines = append(t.lines, t.wrap(r)...)
+	t.lines = append(t.lines, t.wrap(len(t.rows)-1)...)
 	t.show(a)
+}
+
+// churned finds the Joined row a Left collapses into: the same user's,
+// no more than ChurnWindow before it. It looks back only as far as the
+// window reaches, so the search is bounded by how busy the channel
+// is, not by the cap. A row from the user in between ends the search:
+// collapsing then would show them leaving before they spoke. -1 when
+// there is none.
+func (t Transcript) churned(r Row) int {
+	for i := len(t.rows) - 1; i >= 0; i-- {
+		prev := t.rows[i]
+		switch {
+		case r.At.Sub(prev.At) > ChurnWindow:
+			return -1
+		case prev.Username != r.Username:
+			continue
+		case prev.Kind == Joined:
+			return i
+		default:
+			return -1
+		}
+	}
+	return -1
+}
+
+// redraw re-wraps row i in place, shifting the rows after it if its
+// height changed.
+func (t *Transcript) redraw(i int) {
+	end := len(t.lines)
+	if i+1 < len(t.starts) {
+		end = t.starts[i+1]
+	}
+	fresh := t.wrap(i)
+	t.lines = slices.Replace(t.lines, t.starts[i], end, fresh...)
+	if d := len(fresh) - (end - t.starts[i]); d != 0 {
+		for j := i + 1; j < len(t.starts); j++ {
+			t.starts[j] += d
+		}
+	}
 }
 
 // Resize fits the transcript to w columns and h rows. A new width
@@ -271,11 +372,15 @@ func (t Transcript) locate() anchor {
 
 // rebuild re-wraps every row and puts the reader back at a.
 func (t *Transcript) rebuild(a anchor) {
+	t.gutter = 0
+	for _, r := range t.rows {
+		t.gutter = max(t.gutter, min(labelWidth(r), maxGutter))
+	}
 	t.lines = t.lines[:0]
 	t.starts = t.starts[:0]
-	for _, r := range t.rows {
+	for i := range t.rows {
 		t.starts = append(t.starts, len(t.lines))
-		t.lines = append(t.lines, t.wrap(r)...)
+		t.lines = append(t.lines, t.wrap(i)...)
 	}
 	t.show(a)
 }
@@ -300,11 +405,61 @@ func (t *Transcript) show(a anchor) {
 	t.vp.SetYOffset(t.starts[a.item] + within)
 }
 
-// wrap draws one row and splits it into screen lines at the viewport
+// label is what a speaker row puts in the name column: the name, "[DM]"
+// before it for a direct message, or "*" for an action, whose HTML
+// already names the actor. Rows without a speaker have none.
+func label(r Row) string {
+	switch r.Kind {
+	case Chat:
+		return render.Line(r.Username)
+	case DM:
+		return "[DM] " + render.Line(r.Username)
+	case Me, Slap:
+		return "*"
+	}
+	return ""
+}
+
+func labelWidth(r Row) int { return lipgloss.Width(label(r)) }
+
+// grouped reports whether row i continues the speaker of the row before
+// it, so its name column is left blank. Only chat and DMs group:
+// actions carry their own name, and anything between two messages
+// (a join, an error) breaks the run. A chat mention never groups: its
+// highlighted name is the cue that survives NO_COLOR, so it is drawn
+// even under the same speaker. DMs, which the UI always marks as
+// mentions, still group; their bar and the first row's tag carry it.
+func (t Transcript) grouped(i int) bool {
+	if i == 0 {
+		return false
+	}
+	r, prev := t.rows[i], t.rows[i-1]
+	if r.Kind == Chat && r.Mention {
+		return false
+	}
+	return (r.Kind == Chat || r.Kind == DM) && prev.Kind == r.Kind &&
+		prev.Username == r.Username
+}
+
+// wide reports whether rows get the name column and hanging indent.
+func (t Transcript) wide() bool { return t.vp.Width() >= gutterBelow }
+
+// wrap draws row i and splits it into screen lines at the viewport
 // width.
-func (t Transcript) wrap(r Row) []string {
-	w := lipgloss.NewStyle().Width(t.vp.Width())
-	return strings.Split(w.Render(t.draw(r)), "\n")
+func (t Transcript) wrap(i int) []string {
+	if !t.wide() {
+		w := lipgloss.NewStyle().Width(t.vp.Width())
+		return strings.Split(w.Render(t.drawInline(t.rows[i])), "\n")
+	}
+	return t.drawWide(i)
+}
+
+// stamp is the row's time in the reader's zone, or "" with times off.
+func (t Transcript) stamp(r Row) string {
+	if !t.opts.ShowTimes {
+		return ""
+	}
+	return r.At.Local().Format("15:04")
 }
 
 // divider draws label as a faint rule filling the rest of the line
@@ -318,50 +473,189 @@ func (t Transcript) divider(prefix, label string) string {
 	return t.st.event.Render(line)
 }
 
-// draw renders one row as a single styled string.
-func (t Transcript) draw(r Row) string {
-	prefix := ""
-	if t.opts.ShowTimes {
-		prefix = t.st.time.Render(r.At.Local().Format("15:04")) + " "
-	}
+// rule is the divider label for Gap and Reconnected, and false for any
+// other kind.
+func (t Transcript) rule(r Row) (string, bool) {
 	switch r.Kind {
 	case Gap:
-		return prefix + t.divider(prefix, "reconnected · older messages missing")
+		return "reconnected · older messages missing", true
 	case Reconnected:
 		label := "reconnected"
 		if !t.opts.ShowTimes {
 			label += " " + r.At.Local().Format("15:04")
 		}
-		return prefix + t.divider(prefix, label)
-	case Event:
-		return prefix + t.st.event.Render(r.Text)
-	case Error:
-		return prefix + t.st.err.Render(r.Text)
-	case Roster:
-		return prefix + r.Text
-	case Server:
-		return prefix + t.st.event.Render(render.Text(r.HTML))
-	case Me, Slap:
-		return prefix + t.st.event.Render("* "+render.Text(r.HTML))
+		return label, true
 	}
+	return "", false
+}
 
-	name := t.st.user
-	if r.Mod {
-		name = t.st.modUser
+// event is the styled text of a row with no speaker, or false for a
+// speaker row. Errors lead with a cross so they still read as errors
+// under NO_COLOR, where red is gone.
+func (t Transcript) event(r Row) (string, bool) {
+	switch r.Kind {
+	case Event:
+		return t.st.event.Render(r.Text), true
+	case Error:
+		return t.st.err.Render("✕ " + r.Text), true
+	case Roster:
+		return r.Text, true
+	case Server:
+		return t.st.event.Render(t.st.body.Text(r.HTML)), true
+	case Joined:
+		return t.st.event.Render(render.Line(r.Username) + " joined"), true
+	case Left:
+		return t.st.event.Render(render.Line(r.Username) + " left"), true
+	case JoinedLeft:
+		return t.st.event.Render(render.Line(r.Username) + " joined · left"), true
 	}
-	if r.Self {
-		name = t.st.self
+	return "", false
+}
+
+// nameStyle is the speaker's role: a mention outranks self outranks
+// mod.
+func (t Transcript) nameStyle(r Row) lipgloss.Style {
+	switch {
+	case r.Mention:
+		return t.st.mention
+	case r.Self:
+		return t.st.self
+	case r.Mod:
+		return t.st.modUser
 	}
-	if r.Mention {
-		name = t.st.mention
+	return t.st.user
+}
+
+// body is a speaker row's message, or the spoiler placeholder.
+func (t Transcript) body(r Row) string {
+	if r.Spoiler && !t.opts.RevealSpoilers {
+		return t.st.spoiler.Render("▒▒▒ spoiler — ctrl+s to reveal ▒▒▒")
 	}
-	speaker := name.Render("<" + render.Line(r.Username) + ">")
+	if r.Kind == Me || r.Kind == Slap {
+		return t.st.event.Render(t.st.body.Text(r.HTML))
+	}
+	return t.st.body.Text(r.HTML)
+}
+
+// drawInline renders one row as a single styled string in the narrow
+// layout: "<name> body", wrapped to the full width.
+func (t Transcript) drawInline(r Row) string {
+	prefix := ""
+	if s := t.stamp(r); s != "" {
+		prefix = t.st.time.Render(s) + " "
+	}
+	if label, ok := t.rule(r); ok {
+		return prefix + t.divider(prefix, label)
+	}
+	if text, ok := t.event(r); ok {
+		return prefix + text
+	}
+	if r.Kind == Me || r.Kind == Slap {
+		return prefix + t.st.event.Render("* "+t.st.body.Text(r.HTML))
+	}
+	speaker := t.nameStyle(r).Render("<" + render.Line(r.Username) + ">")
 	if r.Kind == DM {
 		speaker = t.st.dm.Render("[DM] ") + speaker
 	}
-	body := render.Text(r.HTML)
-	if r.Spoiler && !t.opts.RevealSpoilers {
-		body = t.st.spoiler.Render("▒▒▒ spoiler — ctrl+s to reveal ▒▒▒")
+	return prefix + speaker + " " + t.body(r)
+}
+
+// drawWide renders row i as screen lines in the wide layout:
+//
+//	▌15:04        alice │ the body, wrapped so every line
+//	                    │ stays in its own column
+//
+// The first column is the accent bar, blank unless the row is a
+// mention or a DM; then the time when shown; then the name column,
+// right-aligned to t.gutter; then the body with a hanging indent.
+// Rows without a speaker start their text where the name column does.
+func (t Transcript) drawWide(i int) []string {
+	r := t.rows[i]
+	bar := " "
+	switch {
+	case r.Kind == DM:
+		// Checked first: the UI marks every incoming DM as a mention,
+		// and a DM's bar is the accent one either way.
+		bar = t.st.dmBar.Render("▌")
+	case r.Mention:
+		bar = t.st.mentionBar.Render("▌")
 	}
-	return prefix + speaker + " " + body
+	stamp := t.stamp(r)
+	lead := bar
+	if stamp != "" {
+		// A grouped row in the same minute as the one above leaves its
+		// time blank, like its name: the column then marks where the
+		// conversation moved on rather than repeating itself.
+		shown := stamp
+		if t.grouped(i) && t.stamp(t.rows[i-1]) == stamp {
+			shown = strings.Repeat(" ", lipgloss.Width(stamp))
+		}
+		lead += t.st.time.Render(shown) + "  "
+	}
+	blank := bar + strings.Repeat(" ", lipgloss.Width(lead)-1)
+	width := t.vp.Width()
+
+	if label, ok := t.rule(r); ok {
+		return []string{lead + t.divider(lead, label)}
+	}
+	if r.Kind == JoinedLeft {
+		text, _ := t.event(r)
+		text = t.st.event.Render("── ") + text + t.st.event.Render(" ──")
+		// A name too long to center wraps like any other event.
+		if room := width - lipgloss.Width(lead); lipgloss.Width(text) <= room {
+			return []string{lead + lipgloss.PlaceHorizontal(room, lipgloss.Center, text)}
+		}
+		return hang(lead, blank, text, width)
+	}
+	if text, ok := t.event(r); ok {
+		return hang(lead, blank, text, width)
+	}
+
+	name := ""
+	if !t.grouped(i) {
+		name = t.speaker(r)
+	}
+	pad := strings.Repeat(" ", t.gutter-lipgloss.Width(name))
+	first := lead + pad + name + t.st.event.Render(sep)
+	rest := blank + strings.Repeat(" ", t.gutter) + t.st.event.Render(sep)
+	return hang(first, rest, t.body(r), width)
+}
+
+// speaker is the styled name column, cut to fit the gutter. A DM's
+// tag is kept whole and the name gives up the room; the gutter is at
+// least as wide as any held label up to maxGutter, so the tag fits.
+func (t Transcript) speaker(r Row) string {
+	switch r.Kind {
+	case Me, Slap:
+		return t.st.event.Render("*")
+	case DM:
+		const tag = "[DM] "
+		name := fit(render.Line(r.Username), max(1, t.gutter-len(tag)))
+		return t.st.dm.Render(tag) + t.nameStyle(r).Render(name)
+	}
+	return t.nameStyle(r).Render(fit(render.Line(r.Username), t.gutter))
+}
+
+// hang wraps text to what is left of width after first, prefixing the
+// first screen line with first and every later one with rest, which
+// must be as wide.
+func hang(first, rest, text string, width int) []string {
+	room := max(1, width-lipgloss.Width(first))
+	lines := strings.Split(lipgloss.NewStyle().Width(room).Render(text), "\n")
+	for j := range lines {
+		if j == 0 {
+			lines[j] = first + lines[j]
+		} else {
+			lines[j] = rest + lines[j]
+		}
+	}
+	return lines
+}
+
+// fit cuts s to at most w cells, ending it with an ellipsis when cut.
+func fit(s string, w int) string {
+	if lipgloss.Width(s) <= w {
+		return s
+	}
+	return ansi.Truncate(s, w, "…")
 }

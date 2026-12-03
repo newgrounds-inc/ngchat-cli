@@ -3,6 +3,7 @@ package transcript
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -10,9 +11,9 @@ import (
 	"github.com/newgrounds-inc/ngchat-cli/internal/theme"
 )
 
-var ansi = regexp.MustCompile(`\x1b\[[0-9;]*m|\x1b\]8;;[^\x1b]*\x1b\\`)
+var sgr = regexp.MustCompile(`\x1b\[[0-9;]*m|\x1b\]8;;[^\x1b]*\x1b\\`)
 
-func plain(s string) string { return ansi.ReplaceAllString(s, "") }
+func plain(s string) string { return sgr.ReplaceAllString(s, "") }
 
 var when = time.Date(2026, 9, 2, 13, 5, 0, 0, time.Local)
 
@@ -25,7 +26,7 @@ func event(text string) Row {
 }
 
 // drawn is the plain text of one row as the transcript would show it.
-func drawn(tr Transcript, r Row) string { return plain(tr.draw(r)) }
+func drawn(tr Transcript, r Row) string { return plain(tr.drawInline(r)) }
 
 func TestDrawFormatsSpeaker(t *testing.T) {
 	tr := New(theme.Default())
@@ -42,7 +43,7 @@ func TestDrawFormatsSpeaker(t *testing.T) {
 		{"slap", Row{Kind: Slap, Username: "bob", HTML: "bob slaps ann"}, "* bob slaps ann"},
 		{"server", Row{Kind: Server, HTML: "<b>maintenance</b> soon"}, "maintenance soon"},
 		{"event", event("bob joined"), "bob joined"},
-		{"error", Row{Kind: Error, Text: "send failed"}, "send failed"},
+		{"error", Row{Kind: Error, Text: "send failed"}, "✕ send failed"},
 		{"roster", Row{Kind: Roster, Text: "2 users: ann, bob"}, "2 users: ann, bob"},
 		{"gap", Row{Kind: Gap}, "── reconnected · older messages missing ──"},
 	}
@@ -137,11 +138,11 @@ func TestNetworkTextCannotDriveTheTerminal(t *testing.T) {
 	const evil = "bob\x1b[2J\x1b]52;c;xxx\x07\nmallory"
 	tr := New(theme.Default())
 	for _, kind := range []Kind{Chat, DM, Me, Slap, Server} {
-		got := tr.draw(Row{Kind: kind, Username: evil, HTML: "hi", At: when})
+		got := tr.drawInline(Row{Kind: kind, Username: evil, HTML: "hi", At: when})
 		if p := plain(got); strings.ContainsAny(p, "\x1b\x07\n") {
 			t.Errorf("kind %d row %q carries a control or a forged line", kind, got)
 		}
-		got = tr.draw(Row{Kind: kind, Username: "bob", HTML: evil, At: when})
+		got = tr.drawInline(Row{Kind: kind, Username: "bob", HTML: evil, At: when})
 		if p := plain(got); strings.ContainsAny(p, "\x1b\x07") {
 			t.Errorf("kind %d row %q carries a control from the HTML", kind, got)
 		}
@@ -151,7 +152,7 @@ func TestNetworkTextCannotDriveTheTerminal(t *testing.T) {
 func TestStylesFollowTheme(t *testing.T) {
 	classic, _ := theme.Lookup("classic")
 	tr := New(classic)
-	if row := tr.draw(chat("bob", "hi")); !strings.Contains(row, "38;2;238;178;17") {
+	if row := tr.drawInline(chat("bob", "hi")); !strings.Contains(row, "38;2;238;178;17") {
 		t.Errorf("username does not carry classic username #eeb211: %q", row)
 	}
 }
@@ -400,5 +401,178 @@ func TestHeightOnlyResizeReclampsPastBottom(t *testing.T) {
 	if tr.vp.PastBottom() {
 		t.Errorf("growing the viewport left it past the bottom (offset %d, height %d)",
 			tr.vp.YOffset(), tr.vp.Height())
+	}
+}
+
+// screen is the sized transcript's visible lines, plain and with the
+// padding lipgloss adds trimmed.
+func screen(tr Transcript) []string {
+	var out []string
+	for _, l := range strings.Split(plain(tr.View()), "\n") {
+		if l = strings.TrimRight(l, " "); l != "" {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// TestWideLayout pins the name column: right-aligned to the widest
+// name, a hanging indent for wrapped lines, a grouped follow-up with
+// its name and repeated time left blank, the accent bar on mentions
+// and DMs, and events starting where the name column does.
+func TestWideLayout(t *testing.T) {
+	tr := New(theme.Default())
+	tr.Resize(60, 20)
+	tr.SetOptions(Options{ShowTimes: true})
+	tr.Append(chat("pico_fan_99", "anyone here?"))
+	tr.Append(chat("pico_fan_99", "hello?"))
+	tr.Append(chat("voxel_val", strings.Repeat("word ", 10)+"end"))
+	tr.Append(chat("alice", "hi"))
+	tr.Append(Row{Kind: Chat, Username: "alice", Mention: true, HTML: "hey you", At: when})
+	tr.Append(Row{Kind: DM, Username: "alice", Mention: true, HTML: "psst", At: when})
+	tr.Append(Row{Kind: DM, Username: "alice", Mention: true, HTML: "again", At: when})
+	tr.Append(Row{Kind: Me, Username: "bob", HTML: "bob waves", At: when})
+	tr.Append(Row{Kind: Error, Text: "too quickly", At: when})
+	want := []string{
+		" 13:05  pico_fan_99 │ anyone here?",
+		"                    │ hello?",
+		" 13:05    voxel_val │ word word word word word word word",
+		"                    │ word word word end",
+		" 13:05        alice │ hi",
+		"▌13:05        alice │ hey you",
+		"▌13:05   [DM] alice │ psst",
+		"▌                   │ again",
+		" 13:05            * │ bob waves",
+		" 13:05  ✕ too quickly",
+	}
+	if got := screen(tr); !slices.Equal(got, want) {
+		t.Errorf("screen =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// TestNarrowFallsBackInline: below gutterBelow columns the name column
+// would leave the body too little room, so rows draw as "<name> body".
+func TestNarrowFallsBackInline(t *testing.T) {
+	tr := New(theme.Default())
+	tr.Resize(gutterBelow-1, 5)
+	tr.Append(chat("bob", "hi"))
+	tr.Append(chat("bob", "again"))
+	if got, want := screen(tr), []string{"<bob> hi", "<bob> again"}; !slices.Equal(got, want) {
+		t.Errorf("screen = %q, want %q", got, want)
+	}
+	tr.Resize(gutterBelow, 5)
+	if got, want := screen(tr), []string{" bob │ hi", "     │ again"}; !slices.Equal(got, want) {
+		t.Errorf("after widening, screen = %q, want %q", got, want)
+	}
+}
+
+// TestGutterGrowsAndCaps: a longer name widens the column for every
+// row already drawn, up to maxGutter, past which names are cut.
+func TestGutterGrowsAndCaps(t *testing.T) {
+	tr := New(theme.Default())
+	tr.Resize(60, 5)
+	tr.Append(chat("bob", "one"))
+	tr.Append(chat("carol", "two"))
+	if got := screen(tr)[0]; got != "   bob │ one" {
+		t.Errorf("first row after a longer name = %q", got)
+	}
+	tr.Append(chat(strings.Repeat("x", 30), "three"))
+	got := screen(tr)
+	if want := strings.Repeat("x", maxGutter-1) + "… │ three"; got[2] != " "+want {
+		t.Errorf("long name row = %q, want %q", got[2], " "+want)
+	}
+	if want := " " + strings.Repeat(" ", maxGutter-3) + "bob │ one"; got[0] != want {
+		t.Errorf("first row at the cap = %q, want %q", got[0], want)
+	}
+}
+
+// TestJoinLeaveCollapse: a leave close behind the same user's join
+// folds into it; a later leave, or someone else's, does not.
+func TestJoinLeaveCollapse(t *testing.T) {
+	joined := func(name string, at time.Time) Row { return Row{Kind: Joined, Username: name, At: at} }
+	left := func(name string, at time.Time) Row { return Row{Kind: Left, Username: name, At: at} }
+	tests := []struct {
+		name string
+		rows []Row
+		want []Kind
+	}{
+		{"pair collapses", []Row{joined("bob", when), left("bob", when.Add(3*time.Second))},
+			[]Kind{JoinedLeft}},
+		{"across other rows", []Row{joined("bob", when), joined("ann", when),
+			chat("ann", "hi"), left("bob", when.Add(ChurnWindow))},
+			[]Kind{JoinedLeft, Joined, Chat}},
+		{"too late", []Row{joined("bob", when), left("bob", when.Add(ChurnWindow+time.Second))},
+			[]Kind{Joined, Left}},
+		{"spoke in between", []Row{joined("bob", when), chat("bob", "hi"),
+			left("bob", when.Add(time.Second))},
+			[]Kind{Joined, Chat, Left}},
+		{"someone else", []Row{joined("bob", when), left("ann", when)},
+			[]Kind{Joined, Left}},
+		{"leave alone", []Row{left("bob", when)}, []Kind{Left}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			tr := New(theme.Default())
+			tr.Resize(60, 10)
+			for _, r := range tc.rows {
+				tr.Append(r)
+			}
+			var got []Kind
+			for _, r := range tr.Rows() {
+				got = append(got, r.Kind)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("kinds = %v, want %v", got, tc.want)
+			}
+			if len(tr.lines) != len(tr.Rows()) {
+				t.Errorf("%d lines for %d one-line rows", len(tr.lines), len(tr.Rows()))
+			}
+		})
+	}
+
+	tr := New(theme.Default())
+	tr.Resize(60, 5)
+	tr.Append(joined("bob", when))
+	tr.Append(left("bob", when))
+	if got := strings.TrimSpace(screen(tr)[0]); got != "── bob joined · left ──" {
+		t.Errorf("collapsed row = %q", got)
+	}
+}
+
+// TestTrimRenamesGroupedRow: when the cap drops a speaker's first row,
+// their next row becomes the oldest and must carry the name itself.
+func TestTrimRenamesGroupedRow(t *testing.T) {
+	tr := New(theme.Default())
+	// Filled before sizing, so the rows are drawn once rather than on
+	// every append.
+	tr.Append(chat("ann", "first"))
+	for i := 1; i < MaxRows; i++ {
+		tr.Append(chat("bob", fmt.Sprintf("row %d", i)))
+	}
+	tr.Resize(60, 3)
+	if strings.Contains(tr.lines[1], "bob") == strings.Contains(tr.lines[2], "bob") {
+		t.Fatalf("setup: rows 1 and 2 should differ in naming bob: %q / %q",
+			plain(tr.lines[1]), plain(tr.lines[2]))
+	}
+	tr.Append(chat("bob", "last"))
+	if got := plain(tr.lines[0]); !strings.Contains(got, "bob │ row 1") {
+		t.Errorf("new oldest row = %q, want it to name bob", got)
+	}
+	if got := plain(tr.lines[1]); strings.Contains(got, "bob") {
+		t.Errorf("second row = %q, want it still grouped", got)
+	}
+}
+
+// TestWideBodyUsesThemeRoles: links, code and emotes in a body follow
+// the theme rather than fixed ANSI slots.
+func TestWideBodyUsesThemeRoles(t *testing.T) {
+	classic, _ := theme.Lookup("classic")
+	tr := New(classic)
+	tr.Resize(60, 3)
+	tr.Append(chat("bob", `<a href="https://x.test">x</a>`))
+	tr.Append(Row{Kind: Server, HTML: `<a href="https://x.test">y</a>`, At: when})
+	// classic secondary #eeb211, in the chat body and the server row.
+	if v := tr.View(); strings.Count(v, "38;2;238;178;17") < 2 {
+		t.Errorf("links do not both carry classic secondary: %q", v)
 	}
 }

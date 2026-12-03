@@ -92,6 +92,12 @@ timestamp toggles redraw every row from source.
 _Avoid_: item, line (a row may draw as several lines), message (not
 every row is one)
 
+**Name column**:
+The right-aligned column of speaker names that chat rows draw at 60
+columns or wider, with the body hanging beside it. A run of rows from
+one speaker is a *group*: only its first row shows the name.
+_Avoid_: gutter (in prose; the code's field is `gutter`), nick column
+
 **Anchor**:
 Where the reader is in the transcript, held as a row rather than a
 screen line: either following the newest row, or a specific row under

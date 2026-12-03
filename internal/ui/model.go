@@ -161,7 +161,10 @@ type Model struct {
 	// fixed list back every time.
 	sources []complete.Source
 
-	tr      transcript.Transcript
+	tr transcript.Transcript
+	// html converts server HTML bound for event rows with the theme's
+	// link, code and emote colors, the same ones chat bodies use.
+	html    render.Palette
 	state   client.State
 	stopErr error
 	// retryAt is when the next dial is due, while reconnecting. The bar
@@ -225,6 +228,7 @@ func New(chat *client.Client, opts Options) Model {
 		users:   map[int64]protocol.ServerSubscribedFrameUserListItem{},
 		st:      newStyles(th),
 		tr:      transcript.New(th),
+		html:    render.FromTheme(th),
 
 		checkUpdate: opts.UpdateNotice,
 	}
@@ -555,7 +559,7 @@ func (m *Model) handleEvent(e client.Event) {
 		// Below the history so it is the first thing read on join, like
 		// the site's banner, rather than scrolled off by the backfill.
 		if m.motd != "" && m.motd != m.motdShown {
-			m.pushEvent(render.Text(m.motd), 0)
+			m.pushEvent(m.html.Text(m.motd), 0)
 			m.motdShown = m.motd
 		}
 		if !m.joined {
@@ -588,21 +592,23 @@ func (m *Model) handleEvent(e client.Event) {
 		}
 	case protocol.ServerUserJoinedFrame:
 		m.users[msg.UserID] = rosterEntry(msg)
-		m.pushEvent(render.Line(msg.Username)+" joined", msg.ServerTime)
+		m.tr.Append(transcript.Row{Kind: transcript.Joined,
+			Username: msg.Username, At: stamp(msg.ServerTime)})
 	case protocol.ServerUserUpdatedFrame:
 		// A silent roster patch: never a join notice (ADR 0002 drift note
 		// on the upstream schema).
 		m.users[msg.UserID] = rosterEntry(protocol.ServerUserJoinedFrame(msg))
 	case protocol.ServerUserLeftFrame:
 		delete(m.users, msg.UserID)
-		m.pushEvent(render.Line(msg.Username)+" left", msg.ServerTime)
+		m.tr.Append(transcript.Row{Kind: transcript.Left,
+			Username: msg.Username, At: stamp(msg.ServerTime)})
 		delete(m.typing, render.Line(msg.Username))
 	case protocol.ServerAwayFrame:
 		if e.Backfill {
 			// History only: the subscribed roster already holds the
 			// current away state, and a stored row has no isAway to
 			// update it with. Its text comes back in message.
-			if text := render.Text(msg.Message); text != "" {
+			if text := m.html.Text(msg.Message); text != "" {
 				m.pushEvent(text, msg.ServerTime)
 			}
 			break
@@ -616,7 +622,7 @@ func (m *Model) handleEvent(e client.Event) {
 		u.AwayMessage = msg.AwayMessage
 		u.AwayMessageRaw = msg.AwayMessageRaw
 		m.users[msg.UserID] = u
-		m.pushEvent(awayText(msg), msg.ServerTime)
+		m.pushEvent(awayText(msg, m.html), msg.ServerTime)
 	case protocol.ServerRevalidatedFrame:
 		// The socket renewed its token in place; the flags on this
 		// message now describe self. They matter for the command
@@ -662,9 +668,9 @@ func rosterEntry(u protocol.ServerUserJoinedFrame) protocol.ServerSubscribedFram
 // stepped away from chat: lunch", "bob is back."), so it is shown as
 // is, like the web client does; the fallback phrasing is the web
 // client's for a frame that carries none.
-func awayText(a protocol.ServerAwayFrame) string {
+func awayText(a protocol.ServerAwayFrame, html render.Palette) string {
 	if a.AwayMessage != "" {
-		return render.Text(a.AwayMessage)
+		return html.Text(a.AwayMessage)
 	}
 	name := render.Line(a.Username)
 	if !isAway(a) {
@@ -695,7 +701,7 @@ func (m *Model) pushNotices(notes []protocol.ServerSubscribedFrameNotificationsI
 		if n.MessageType == "directMessage" || n.MessageType == "modDirectMessage" {
 			label = "while you were away · [DM] " + who + ": "
 		}
-		m.pushEvent(label+render.Text(n.Message), n.ServerTime)
+		m.pushEvent(label+m.html.Text(n.Message), n.ServerTime)
 	}
 }
 
@@ -1350,7 +1356,7 @@ func (m Model) whoText() string {
 			name = "@" + name
 		}
 		if u.IsAway {
-			if msg := strings.TrimSpace(render.Text(u.AwayMessage)); msg != "" {
+			if msg := strings.TrimSpace(m.html.Text(u.AwayMessage)); msg != "" {
 				name += " (away: " + msg + ")"
 			} else {
 				name += " (away)"

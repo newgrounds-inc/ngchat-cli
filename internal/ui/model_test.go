@@ -261,7 +261,7 @@ func TestTypingClearedOnLeave(t *testing.T) {
 	if len(m.typing) != 0 {
 		t.Errorf("typing should clear when the user leaves: %v", m.typing)
 	}
-	if len(rows(m)) != 1 || rows(m)[0].Kind != transcript.Event {
+	if len(rows(m)) != 1 || rows(m)[0].Kind != transcript.Left {
 		t.Errorf("expected a leave notice, got %+v", rows(m))
 	}
 }
@@ -560,11 +560,11 @@ func TestTimestampToggle(t *testing.T) {
 	at := time.Date(2026, 9, 2, 13, 5, 0, 0, time.Local)
 	m.handleEvent(client.Event{Msg: protocol.Message{Name: "message",
 		Username: "bob", Message: "hi", ServerTime: at.UnixMilli()}})
-	if v := plain(m.content()); !strings.Contains(v, "<bob> hi") || strings.Contains(v, "13:05") {
+	if v := plain(m.content()); !strings.Contains(v, "bob │ hi") || strings.Contains(v, "13:05") {
 		t.Errorf("screen without times = %q", v)
 	}
 	m = press(m, tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})
-	if v := plain(m.content()); !strings.Contains(v, "13:05 <bob> hi") {
+	if v := plain(m.content()); !strings.Contains(v, "13:05  bob │ hi") {
 		t.Errorf("screen with times = %q", v)
 	}
 }

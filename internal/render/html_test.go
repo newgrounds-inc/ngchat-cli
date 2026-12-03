@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"charm.land/lipgloss/v2"
 )
 
 // ansi matches SGR sequences and OSC 8 hyperlink markers so assertions can
@@ -110,5 +112,29 @@ func TestTextHyperlinks(t *testing.T) {
 	mention := Text(`<a href="//bob.newgrounds.com">@bob</a>`)
 	if !strings.Contains(mention, "\x1b]8;;https://bob.newgrounds.com\x1b\\") {
 		t.Errorf("mention = %q, want a scheme added to the scheme-relative href", mention)
+	}
+}
+
+// TestPaletteColors: a palette's three colors reach the code, link and
+// emote they are for, so a themed body is not stuck on ANSI slots.
+func TestPaletteColors(t *testing.T) {
+	p := Palette{
+		Code:  lipgloss.Color("#010203"),
+		Link:  lipgloss.Color("#040506"),
+		Emote: lipgloss.Color("#070809"),
+	}
+	tests := []struct {
+		name, fragment, sgr string
+	}{
+		{"code", "<code>x</code>", "38;2;1;2;3"},
+		{"link", `<a href="https://x.test">x</a>`, "38;2;4;5;6"},
+		{"emote", `<span class="ng-emoticon-ok ng-emoticon" title="ok"></span>`, "38;2;7;8;9"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := p.Text(tc.fragment); !strings.Contains(got, tc.sgr) {
+				t.Errorf("Text(%q) = %q, want %s", tc.fragment, got, tc.sgr)
+			}
+		})
 	}
 }

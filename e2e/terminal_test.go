@@ -217,10 +217,8 @@ func TestANSI256(t *testing.T) {
 // neither red nor the color of the bar it would otherwise vanish into.
 func TestANSI16(t *testing.T) {
 	t.Parallel()
-	_, tm, c := joinedRoom(t, opts{cols: 120, rows: 30,
+	_, tm, _ := joinedRoom(t, opts{cols: 120, rows: 30,
 		env: []string{"TERM=xterm", "COLORTERM="}})
-	c.send(chatMessage("plainrow"))
-	tm.waitFor("plainrow", 10*time.Second)
 
 	for y := range tm.height() {
 		for _, cell := range tm.cells(y) {
@@ -243,7 +241,9 @@ func TestANSI16(t *testing.T) {
 	if mention[0].Style.Fg == bar[0].Style.Fg {
 		t.Errorf("mention bar and status bar share %v", bar[0].Style.Fg)
 	}
-	y, _ := locate(t, tm, "plainrow")
+	// The first row: alice's later ones group under it and leave the
+	// name column blank.
+	y, _ := locate(t, tm, "boldword")
 	name, ok := find(tm.cells(y), "alice")
 	if !ok {
 		t.Fatalf("no sender name on the plain row:\n%s", tm.row(y))

@@ -5,6 +5,14 @@ tags rather than reimplementing the site's formatter; unknown tags
 degrade to their text content. Emote spans become `:code:` because the
 classes reference CSS sprites, not image URLs.
 
+## Colors come from the caller's palette
+
+`Palette.Text` takes its code, link and emote colors from a
+`Palette`, which `FromTheme` maps from theme roles (success,
+secondary, primary). The package-level `Text` keeps the old ANSI
+slots 11/12/13 for callers with no theme, such as `cmd/smoke`; the UI
+and the transcript use the themed one.
+
 ## Every network string is hostile to a terminal
 
 The server escapes for a browser, not a terminal, so `Plain`/`Line`

@@ -6,26 +6,46 @@
 package render
 
 import (
+	"image/color"
 	"strings"
 
 	"charm.land/lipgloss/v2"
 	"golang.org/x/net/html"
+
+	"github.com/newgrounds-inc/ngchat-cli/internal/theme"
 )
 
-var (
-	boldStyle   = lipgloss.NewStyle().Bold(true)
-	italicStyle = lipgloss.NewStyle().Italic(true)
-	strikeStyle = lipgloss.NewStyle().Strikethrough(true)
-	codeStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("11"))
-	linkStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("12")).
-			Underline(true)
-	dimStyle   = lipgloss.NewStyle().Faint(true)
-	emoteStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("13"))
-)
+var dimStyle = lipgloss.NewStyle().Faint(true)
+
+// Palette is the three colors message HTML adds on its own: inline
+// code, links and emote codes. Everything else in a message is
+// attributes (bold, italic, strike) or the speaker's style around it,
+// so these three are what has to follow the theme for a body to sit
+// beside a themed name.
+type Palette struct {
+	Code, Link, Emote color.Color
+}
+
+// FromTheme maps theme roles onto the palette: links in secondary, as
+// the site draws them, emote codes in primary, and code in success,
+// the one role no other part of the transcript uses.
+func FromTheme(t theme.Theme) Palette {
+	return Palette{Code: t.Success, Link: t.Secondary, Emote: t.Primary}
+}
+
+// defaultPalette is ANSI slots 11, 12 and 13, the colors Text drew
+// with before the palette existed, for callers with no theme in reach
+// (cmd/smoke, and the package-level Text).
+var defaultPalette = Palette{
+	Code:  lipgloss.Color("11"),
+	Link:  lipgloss.Color("12"),
+	Emote: lipgloss.Color("13"),
+}
 
 // styleState tracks which inline styles are open at the current token.
 type styleState struct {
 	bold, italic, strike, code int
+	codeColor                  color.Color
 }
 
 // apply renders text with whatever styles are currently open.
@@ -41,7 +61,7 @@ func (s styleState) apply(text string) string {
 		st = st.Strikethrough(true)
 	}
 	if s.code > 0 {
-		st = st.Foreground(lipgloss.Color("11"))
+		st = st.Foreground(s.codeColor)
 	}
 	return st.Render(text)
 }
@@ -68,6 +88,10 @@ func Hyperlink(url, text string) string {
 	return "\x1b]8;;" + url + "\x1b\\" + text + "\x1b]8;;\x1b\\"
 }
 
+// Text is Palette.Text with the default palette, for callers that draw
+// outside any theme.
+func Text(fragment string) string { return defaultPalette.Text(fragment) }
+
 // Text renders one message's HTML fragment to ANSI terminal text. Every
 // piece of it, text and attribute alike, passes through Plain first: the
 // tokenizer decodes entities, so "&#27;" is a live ESC by the time it is
@@ -77,10 +101,12 @@ func Hyperlink(url, text string) string {
 // (<span class="ng-emoticon-...">) become ":code:" — the classes reference
 // site CSS sprites, not image URLs, so until the image pipeline lands the
 // code itself is the most faithful rendering.
-func Text(fragment string) string {
+func (p Palette) Text(fragment string) string {
+	linkStyle := lipgloss.NewStyle().Foreground(p.Link).Underline(true)
+	emoteStyle := lipgloss.NewStyle().Foreground(p.Emote)
 	tok := html.NewTokenizer(strings.NewReader(fragment))
 	var out strings.Builder
-	var state styleState
+	state := styleState{codeColor: p.Code}
 	var links []*link
 
 	appendText := func(text string) {

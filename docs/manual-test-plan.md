@@ -152,8 +152,15 @@ screen or a reconnect loop.
 - [x] Links are clickable (OSC 8) in a terminal that supports it, and
       the visible URL is still readable in one that does not.
       Ghostty on macOS: cmd+click opens it (a plain click does not).
-- [ ] `/me`, `/slap`, `/roll` render as `* name ...` event rows; a
-      server message renders faint.
+- [ ] `/me`, `/slap`, `/roll` render faint with `*` in the name
+      column; a server message renders faint.
+- [ ] At 60 columns or wider: names right-aligned in one column, long
+      messages wrap under their own text, a second message from the
+      same speaker leaves the name blank, mentions and DMs carry a `▌`
+      bar on the left, and an error leads with `✕` (check under
+      `NO_COLOR=1` too). Narrower than 60: `<name> text` as before.
+- [ ] Someone joining and leaving within ten seconds shows one centered
+      `── name joined · left ──` row, not two.
 - [ ] A DM to you shows the `[DM]` prefix and rings the bell.
 - [ ] Typing indicator: the other client typing shows `name typing…`
       in the status bar and clears.

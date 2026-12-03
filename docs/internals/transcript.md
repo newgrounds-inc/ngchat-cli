@@ -18,6 +18,43 @@ hidden rather than a placeholder that was rendered once.
 `Roster` exists because the `/who` listing carries its own dimming for
 away users and must not be wrapped in the event style on top.
 
+`Joined` and `Left` carry the user in `Username`, not as text, so a
+`Left` within `ChurnWindow` (10 s) of the same user's `Joined` can
+turn that row into `JoinedLeft` instead of adding one. The look-back
+stops at the first row older than the window, so it is bounded by
+how busy the channel is, and at any other row from the same user, so
+a user who spoke in between is never shown leaving before they spoke.
+Rows are in arrival order, not `At` order; a backfilled row between
+the two only costs the collapse.
+
+## Layout
+
+At 60 columns or wider (`gutterBelow`) a speaker row is the accent
+bar, the time, the name column and the body with a hanging indent:
+
+```
+▌13:05        alice │ the body, wrapped so every line
+                    │ stays in its own column
+```
+
+The bar column is always reserved and is blank unless the row is a
+mention (warning) or a DM (accent). The name column (`gutter`) is the
+widest label held, capped at 16 with an ellipsis; it only grows on
+`Append` (growing rebuilds every row) and is recomputed on rebuild,
+so names trimmed off the cap stop counting at the next toggle or
+resize. A row from the same speaker as the row above is grouped: name
+blank, and time blank too in the same minute. A chat mention never
+groups, because its reversed name is the cue that survives
+`NO_COLOR`; DMs, which the UI always marks as mentions, do group, and
+the DM bar wins over the mention bar. When
+the cap drops a group's first row, `Append` re-draws the new oldest
+row so it names its speaker. Rows without a speaker start where the
+name column does; errors lead with `✕` for the same `NO_COLOR` reason.
+
+Below 60 columns rows fall back to the inline `<name> body` layout,
+wrapped to the full width with no grouping. Message HTML draws with
+`render.FromTheme`, so links, code and emotes follow the theme.
+
 ## The anchor
 
 A reveal, a timestamp toggle, or a new width changes how many screen
