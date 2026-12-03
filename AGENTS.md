@@ -17,7 +17,13 @@ go test -cover ./internal/...    # coverage per package
 goreleaser release --snapshot --clean     # local cross-platform build check
 NGCHAT_UPSTREAM=~/dev/ngchat go generate ./internal/complete   # regen embedded lists
 NGCHAT_UPSTREAM=~/dev/ngchat go generate ./internal/protocol   # regen wire types from the spec
+go run ./cmd/demo                # ngchat against a made-up room on loopback
+docs/media/record.sh             # re-record the README GIF and theme shots (Docker)
 ```
+
+UI work, or anything recorded for the README: `cmd/demo`, never a
+session on the real site; `docs/media.md` covers the room and the
+recordings.
 
 Verifying a protocol or auth change live, watching a token renewal, or
 running against the NG-internal dev stack: `docs/smoke.md` (the
