@@ -17,9 +17,11 @@ go test -tags e2e -run TestNoColor ./e2e
   keeps the raw bytes too. Tests read `screen()`, `row(y)` and
   `cells(y)` (style, link) and count `bells`; they type with `send`
   and the `key*` constants.
-- `fakeSite` serves the CSRF prime and the service-token mint, checking
-  the XSRF echo and the remember cookie. `signedOut` turns the mint
-  into a 401.
+- `fakeSite` serves the CSRF prime, the password login and the
+  service-token mint, checking the XSRF echo and the remember cookie.
+  `signedOut` turns the mint into a 401. Every run seeds
+  `NGCHAT_NG_COOKIE` unless the test empties it (`keyless`), which is
+  how the login form tests reach the form.
 - `chatServer` does the authenticate → channelID → subscribed handshake
   and hands each connection to the test through `waitConn`. `configure`
   sets the per-attempt backfill or an entry-gate refusal; `down` refuses
@@ -56,3 +58,9 @@ the debug log proves none leaked.
   the binary at a real site (`NGCHAT_*`, `TERM`, `NO_COLOR`, `TMUX`,
   HOME, XDG, AppData). A test adds back what it wants through
   `opts.env`.
+- **Without the cookie the store reaches the real keyring.** `Prepare`
+  runs `Migrate` (which deletes the unscoped v0.1 slot) and `Load`,
+  and a completed login writes. The login form tests therefore run on
+  Linux only, through `keyless`: `DBUS_SESSION_BUS_ADDRESS` points at
+  nothing, the Secret Service cannot answer, and the store keeps to
+  the world's file. macOS and Windows have no such switch and skip.

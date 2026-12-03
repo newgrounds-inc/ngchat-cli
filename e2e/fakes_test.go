@@ -24,7 +24,11 @@ const (
 	rememberSecret = secretMarker + "-remember"
 	xsrfSecret     = secretMarker + "-xsrf"
 	sessionSecret  = secretMarker + "-session"
+	passwordSecret = secretMarker + "-password"
 )
+
+// wrongPassword is the fake site's answer to any other credentials.
+const wrongPassword = "These credentials do not match our records."
 
 // The identity and channel every fake session runs as.
 const (
@@ -33,11 +37,11 @@ const (
 	channelID = 3
 )
 
-// fakeSite answers the two routes a chat run touches: the guest GET of
-// auth/me that primes the CSRF cookie, and the service-token mint. It
-// checks the CSRF echo and the remember cookie the way the site does,
-// so a client that stopped sending either fails here rather than only
-// in production.
+// fakeSite answers the routes a chat run touches: the guest GET of
+// auth/me that primes the CSRF cookie, the password login a first run
+// goes through, and the service-token mint. It checks the CSRF echo
+// and the remember cookie the way the site does, so a client that
+// stopped sending either fails here rather than only in production.
 type fakeSite struct {
 	url       string
 	mints     atomic.Int32
@@ -54,6 +58,23 @@ func newFakeSite(t *testing.T) *fakeSite {
 			Value: sessionSecret, Path: "/", HttpOnly: true})
 		jsend(w, http.StatusUnauthorized, "fail",
 			map[string]any{"auth": []string{"Unauthenticated."}})
+	})
+	mux.HandleFunc("POST /api/v1/auth/login", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-XSRF-TOKEN") != xsrfSecret {
+			jsend(w, 419, "fail", map[string]any{"http": []string{"CSRF token mismatch."}})
+			return
+		}
+		var body struct{ Identity, Password string }
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if body.Identity != selfName || body.Password != passwordSecret {
+			jsend(w, http.StatusUnprocessableEntity, "fail",
+				map[string]any{"identity": []string{wrongPassword}})
+			return
+		}
+		http.SetCookie(w, &http.Cookie{Name: "ng_remember", Value: rememberSecret,
+			Path: "/", HttpOnly: true})
+		jsend(w, http.StatusOK, "success",
+			map[string]any{"user": map[string]any{"id": selfID, "username": selfName}})
 	})
 	mux.HandleFunc("POST /api/v1/auth/service-token", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("X-XSRF-TOKEN") != xsrfSecret {

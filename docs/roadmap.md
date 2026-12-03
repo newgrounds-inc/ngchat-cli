@@ -7,8 +7,8 @@ the intent.
 ## Not in v1.0.0
 
 - Channel switching (there is one channel, `general`)
-- Inline re-login inside the TUI (a signed-out run exits and says `run
-  ngchat login`)
+- Re-login after a mid-session sign-out (the run exits and says `run
+  ngchat login`; a first run's login is in the TUI, ADR 0012)
 - Images and emote sprites: NG emotes render as `:code:`, since the
   site marks them up as CSS sprite classes with no image URL. Unicode
   emoji are plain text and already render; `:shortname` completes

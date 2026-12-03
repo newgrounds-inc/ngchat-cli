@@ -53,8 +53,8 @@ changing that package.
   `docs/internals/complete.md`.
 - `internal/transcript` — the chat log and the reader's anchor; owns
   its viewport. `docs/internals/transcript.md`.
-- `internal/ui` — Bubble Tea: the chrome, splash timing, the
-  completion list. `docs/internals/ui.md`.
+- `internal/ui` — Bubble Tea: the chrome, splash timing, the login
+  form, the completion list. `docs/internals/ui.md`.
 - `internal/run` — the one "prepare a run" step both binaries call:
   environment, site, credential source, chat-URL check,
   `client.Config`. `docs/internals/run.md`.

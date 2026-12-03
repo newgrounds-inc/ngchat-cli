@@ -14,7 +14,9 @@
 //	go test -tags e2e ./e2e
 //
 // They are hermetic like the rest of the suite: loopback only, the
-// credential comes from NGCHAT_NG_COOKIE so no keyring is touched, and
+// credential comes from NGCHAT_NG_COOKIE so no keyring is touched (the
+// login form tests clear it and run on Linux only, with the session bus
+// pointed at nothing; see keyless), and
 // HOME, XDG_CONFIG_HOME and APPDATA point into a per-test directory.
 // XDG_STATE_HOME is cleared, so the debug log lands under that HOME.
 package e2e

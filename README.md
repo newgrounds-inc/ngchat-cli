@@ -67,13 +67,14 @@ ngchat -no-splash # skip the opening animation (NGCHAT_NO_SPLASH=1 does the same
 ngchat -version   # print the version and exit
 ```
 
-The first run asks for your username or email, password, and a
-two-factor code if your account uses one (a TOTP recovery code works at
-the same prompt). If your account is set to log in with email only,
-enter your email address at the first prompt. Mistyped it? Press Enter
-with no password to go back.
+The first run asks, on a form under the logo, for your username or
+email, password, and a two-factor code if your account uses one (a TOTP
+recovery code works at the same prompt). If your account is set to log
+in with email only, enter your email address at the first prompt.
+Mistyped it? Press Esc, or Enter with no password, to go back.
 
-`ngchat login` repeats that on demand. `ngchat logout` logs this device
+`ngchat login` repeats that on demand, as plain prompts on the terminal
+(handy for screen readers). `ngchat logout` logs this device
 out on the site, so the stored cookie stops working everywhere, then
 clears it locally; if the site cannot be reached it says so and exits
 non-zero, because the cookie is still valid there.

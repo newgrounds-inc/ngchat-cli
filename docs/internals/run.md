@@ -48,15 +48,17 @@ D-Bus or Keychain message, is appended only under `Options.Debug`
 (`-debug` in the TUI).
 
 What "log in" does is the caller's: `Options.Login` runs it, and must
-leave the jar authenticated (`auth.Login` does). The TUI passes its
-interactive flow. The smoke harness passes nothing, and `Prepare`
+leave the jar authenticated (`auth.Login` does). The TUI runs `Prepare`
+inside the program and passes `auth.Login` over its login form, with
+`Notices` going to the same form (ADR 0012). The smoke harness passes nothing, and `Prepare`
 returns `ErrNoCredential` wrapping the store's answer, so
 `errors.Is` still tells a locked keyring from no login and the operator
 sees which. Any other `Load` or `Migrate` error propagates untouched.
 
 ## Messages
 
-Notices go to `Options.Notices` (stderr for the TUI, stdout for smoke),
+Notices go to `Options.Notices` (the login form for the TUI, stdout for
+smoke),
 prefixed `ngchat:` so they read like the rest of the tool's output.
 Errors name the variable at fault (`NGCHAT_WS_URL: ...`), since the fix
 is an `export`. Nothing written here is ever a secret: the header and

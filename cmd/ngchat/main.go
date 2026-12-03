@@ -94,7 +94,7 @@ func main() {
 		if _, err := store.Migrate(); err != nil {
 			fatal(err)
 		}
-		if _, err := login(ctx, store, site); err != nil {
+		if _, err := login(ctx, store, site, newTermPrompter(ctx), os.Stdout); err != nil {
 			exitLogin(ctx, err)
 		}
 		return
@@ -107,9 +107,9 @@ func main() {
 	}
 
 	// Chat-only settings are resolved after the subcommand switch so a
-	// stale NGCHAT_THEME never blocks login or logout, and before
-	// run.Prepare so a typo is answered at once rather than after a
-	// login prompt. The chat URL is checked inside Prepare, so a stale
+	// stale NGCHAT_THEME never blocks login or logout, and before the
+	// TUI so a typo is answered on the plain terminal rather than after
+	// a login form. The chat URL is checked inside Prepare, so a stale
 	// NGCHAT_WS_URL is kept off login and logout the same way.
 	look, err := pickTheme(os.Getenv("NGCHAT_THEME"))
 	if err != nil {
@@ -119,23 +119,27 @@ func main() {
 	if *noSplash || os.Getenv("NGCHAT_NO_SPLASH") != "" {
 		opening = nil
 	}
-	if _, err := run.Prepare(ctx, run.Options{
-		Env: env, Store: store, Site: site, Notices: os.Stderr, Debug: *debug,
-		// The login leaves the jar authenticated, so the first mint
-		// needs no further setup.
-		Login: func(ctx context.Context) error {
-			_, err := login(ctx, store, site)
-			return err
-		},
-	}); err != nil {
-		exitLogin(ctx, err)
-	}
+	// Prepare runs inside the TUI, so the splash plays first and a
+	// first run's login is a form under the wordmark rather than bare
+	// prompts before it. Everything it would print goes to that form.
+	door := ui.NewDoor()
+	tuiStore := auth.Store{Notices: door}
 	logPath, err := runChat(ctx, chatOptions{
-		env: env, site: site,
+		env: env, site: site, door: door,
+		prepare: run.Options{
+			Env: env, Store: tuiStore, Site: site, Notices: door, Debug: *debug,
+			// The login leaves the jar authenticated, so the first mint
+			// needs no further setup.
+			Login: func(ctx context.Context) error {
+				_, err := login(ctx, tuiStore, site, door, door)
+				return err
+			},
+		},
 		quiet: *quiet, debug: *debug, theme: look, splash: opening,
 		checkUpdate: os.Getenv("NGCHAT_NO_UPDATE_CHECK") == "",
 	})
-	if err != nil {
+	abandoned := errors.Is(err, errAbandoned)
+	if err != nil && !abandoned {
 		report(err)
 	}
 	// After the error, so the path is the last line on the terminal on
@@ -143,7 +147,10 @@ func main() {
 	if logPath != "" {
 		fmt.Fprintln(os.Stderr, "ngchat: debug log written to", logPath)
 	}
-	if err != nil {
+	switch {
+	case abandoned:
+		os.Exit(130)
+	case err != nil:
 		os.Exit(1)
 	}
 }
@@ -228,12 +235,16 @@ func logout(ctx context.Context, store credentialStore, site revoker,
 
 // chatOptions carries what runChat needs from the flags and environment.
 type chatOptions struct {
-	env    run.Env
-	site   *auth.Site
-	quiet  bool
-	debug  bool
-	theme  theme.Theme
-	splash splash.Effect // nil plays no opening animation
+	env  run.Env
+	site *auth.Site
+	// prepare is the run.Prepare step, run on the TUI's Start; door is
+	// the login form its Login and Notices write to.
+	prepare run.Options
+	door    *ui.Door
+	quiet   bool
+	debug   bool
+	theme   theme.Theme
+	splash  splash.Effect // nil plays no opening animation
 	// checkUpdate asks GitHub, at most daily, whether a newer release
 	// is out (ADR 0011).
 	checkUpdate bool
@@ -277,28 +288,47 @@ func runChat(ctx context.Context, opts chatOptions) (logPath string, err error) 
 		logger.Info("ngchat start", "version", version, "ws", opts.env.WSURL)
 	}
 
-	chat := client.New(run.ClientConfig(opts.env, opts.site, logger))
-	go chat.Run(ctx)
+	// Closed once the program is gone, so a login still waiting on the
+	// form returns instead of holding a goroutine past the screen.
+	defer opts.door.Close()
+	start := func() (*client.Client, error) {
+		if _, err := run.Prepare(ctx, opts.prepare); err != nil {
+			return nil, err
+		}
+		chat := client.New(run.ClientConfig(opts.env, opts.site, logger))
+		go chat.Run(ctx)
+		return chat, nil
+	}
 
 	// The program renders to stdout with the process environment, so
 	// detecting from the same pair gets the profile it will downsample
 	// to; ANSI-16 needs its own palette (theme.ForProfile).
 	profile := colorprofile.Detect(os.Stdout, os.Environ())
 	uiOpts := ui.Options{Channel: run.Channel, Quiet: opts.quiet,
-		Theme: opts.theme.ForProfile(profile), Splash: opts.splash}
+		Theme: opts.theme.ForProfile(profile), Splash: opts.splash,
+		Start: start, Door: opts.door}
 	if opts.checkUpdate && update.Eligible(version) {
 		checker := update.New(version)
 		uiOpts.UpdateNotice = func() string {
 			return updateNotice(checker.Newer(ctx, version), version)
 		}
 	}
-	prog := tea.NewProgram(ui.New(chat, uiOpts),
+	prog := tea.NewProgram(ui.New(nil, uiOpts),
 		tea.WithContext(ctx))
 	final, err := prog.Run()
 	if err != nil && ctx.Err() == nil {
 		return logPath, err
 	}
 	if m, ok := final.(ui.Model); ok {
+		for _, line := range m.Unshown() {
+			fmt.Fprintln(os.Stderr, line)
+		}
+		if err := m.StartErr(); err != nil {
+			return logPath, err
+		}
+		if m.Abandoned() {
+			return logPath, errAbandoned
+		}
 		if m.SignedOut() {
 			return logPath, errors.New(signedOutHint)
 		}
@@ -308,6 +338,11 @@ func runChat(ctx context.Context, opts chatOptions) (logPath string, err error) 
 	}
 	return logPath, nil
 }
+
+// errAbandoned is runChat's answer when the user quit before the run
+// started, at the login form or while it was connecting. main exits
+// 130 without a message, as an interrupted `ngchat login` does.
+var errAbandoned = errors.New("quit before the run started")
 
 // releasesURL is where a newer release's archives and notes are.
 const releasesURL = "https://github.com/newgrounds-inc/ngchat-cli/releases"
@@ -393,21 +428,26 @@ func exitLogin(ctx context.Context, err error) {
 	fatal(err)
 }
 
-// login runs the interactive flow and persists the remember cookie.
-func login(ctx context.Context, store auth.Store, site *auth.Site) (auth.Session, error) {
-	sess, err := auth.Login(ctx, site, termPrompter{
-		ctx: ctx,
-		in:  bufio.NewReader(os.Stdin),
-		fd:  int(os.Stdin.Fd()),
-	}, os.Stdout)
+// login runs the interactive flow through p, persists the remember
+// cookie, and tells out who is logged in. `ngchat login` passes the
+// terminal; the TUI passes its login form for both.
+func login(ctx context.Context, store auth.Store, site *auth.Site,
+	p auth.Prompter, out io.Writer) (auth.Session, error) {
+	sess, err := auth.Login(ctx, site, p, out)
 	if err != nil {
 		return auth.Session{}, err
 	}
 	if err := store.Save(site.CredentialKey(), sess.Remember); err != nil {
 		return auth.Session{}, fmt.Errorf("storing credential: %w", err)
 	}
-	fmt.Printf("logged in as %s\n", render.Line(sess.User.Username))
+	fmt.Fprintf(out, "logged in as %s\n", render.Line(sess.User.Username))
 	return sess, nil
+}
+
+// newTermPrompter reads login input from stdin, for `ngchat login`.
+func newTermPrompter(ctx context.Context) termPrompter {
+	return termPrompter{ctx: ctx, in: bufio.NewReader(os.Stdin),
+		fd: int(os.Stdin.Fd())}
 }
 
 // termPrompter reads login input from the terminal, hiding secrets when
@@ -479,7 +519,7 @@ func usage() {
 	fmt.Fprintf(os.Stderr, `ngchat — Newgrounds Chat in your terminal
 
 usage:
-  ngchat [flags]              join #general (prompts for login the first time)
+  ngchat [flags]              join #general (asks for a login the first time)
   ngchat login                log in and store the remember cookie
   ngchat logout               log this device out on the site and clear the cookie
 

@@ -48,6 +48,10 @@ did not answer.
 mode is repaired. One key per site (`Site.CredentialKey`, ADR 0004);
 the v0.1 cookie-header slot is deleted on sight.
 
+When the keyring refuses a `Save`, the one line naming the file goes to
+`Store.Notices` (stderr when nil); the TUI points it at its login form
+so nothing is written under the alt screen.
+
 `Load` reads the file before the keyring, so a value saved to the file
 while the keyring was locked wins over whatever the keyring still holds
 once it opens.

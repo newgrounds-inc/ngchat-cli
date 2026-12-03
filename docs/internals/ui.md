@@ -64,6 +64,37 @@ small to fit the wordmark. A stop that leaves (signed out, access
 denied) quits through the splash like it does through the chat screen.
 The art and effect themselves are `internal/splash` (`splash.md`).
 
+## Front door
+
+`Options.Start` prepares the run and starts the client off the loop, so
+the splash plays from the first frame (ADR 0012). Until it answers,
+`chat` is nil, the splash cannot end by time (`splashOver`), and
+`Abandoned` reports a quit. Its `startedMsg` either quits with
+`StartErr` for main to print or hands over the client, and the splash's
+`maxSplash` then counts from that moment (`waitFrom`), so a slow login
+still gets the caption's walk to online.
+
+The login form is `Door` (`door.go`). `auth.Login` runs on Start's
+goroutine and blocks in `Line`/`Secret`; `waitDoor` pumps each prompt
+into the loop as a `promptMsg` with a buffered reply channel, and every
+line written to the door as a `noteMsg`. Notes collect until the next
+prompt shows them under its field; the ones left at the handover wait
+for the first backfill, like the release notice, and a run that ends
+before it hands them to main (`Unshown`), which prints them: one may
+be where the credential was stored. The form draws one field at a
+time, as asked, with the username kept above the password. The
+prompter only says visible or secret, so which visible field is the
+username and which a code is inferred from the order `auth.Login`
+asks in (`identityField`). Fields have no length cap: a long pasted
+password cut short would be a wrong one the site counts. `esc` on a secret sends it empty, which is `auth.Login`'s
+"back to the username"; on a visible field it only clears it. Keys
+while the answer is out are dropped. Main closes the door when the
+program returns, releasing a flow still waiting on it.
+
+While a field is up, the form is the whole screen: the wordmark (the
+live splash frame, or `splash.Static` when it is over or off) over the
+form, dropped rather than clipped when both do not fit.
+
 ## Completion list
 
 `Model.completion` holds the open completion list (nil when closed).

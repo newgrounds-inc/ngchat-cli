@@ -1,10 +1,12 @@
 package auth
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/zalando/go-keyring"
@@ -63,7 +65,7 @@ func memKeyring(t *testing.T) map[string]string {
 func TestFileStoreRoundTrip(t *testing.T) {
 	tempConfigDir(t)
 
-	if err := fileSave("ng_cookie", "vmkldu5I8m=abc"); err != nil {
+	if _, err := fileSave("ng_cookie", "vmkldu5I8m=abc"); err != nil {
 		t.Fatalf("fileSave: %v", err)
 	}
 	got, err := fileLoad("ng_cookie")
@@ -75,7 +77,7 @@ func TestFileStoreRoundTrip(t *testing.T) {
 	}
 
 	// A second key must not clobber the first.
-	if err := fileSave("other", "value"); err != nil {
+	if _, err := fileSave("other", "value"); err != nil {
 		t.Fatalf("fileSave: %v", err)
 	}
 	if got, _ := fileLoad("ng_cookie"); got != "vmkldu5I8m=abc" {
@@ -89,7 +91,7 @@ func TestFileLoadMissingKey(t *testing.T) {
 	if _, err := fileLoad("absent"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("err = %v, want ErrNotFound", err)
 	}
-	if err := fileSave("present", "v"); err != nil {
+	if _, err := fileSave("present", "v"); err != nil {
 		t.Fatalf("fileSave: %v", err)
 	}
 	if _, err := fileLoad("absent"); !errors.Is(err, ErrNotFound) {
@@ -103,7 +105,7 @@ func TestFileLoadMissingKey(t *testing.T) {
 func TestCredentialFilePermissions(t *testing.T) {
 	tempConfigDir(t)
 
-	if err := fileSave("ng_cookie", "secret"); err != nil {
+	if _, err := fileSave("ng_cookie", "secret"); err != nil {
 		t.Fatalf("fileSave: %v", err)
 	}
 	path, err := credentialsPath()
@@ -161,7 +163,7 @@ func TestStoreDeleteIsIdempotent(t *testing.T) {
 func TestDeleteReportsUnavailableKeyring(t *testing.T) {
 	tempConfigDir(t)
 	noKeyring(t)
-	if err := fileSave(RememberKey, "v"); err != nil {
+	if _, err := fileSave(RememberKey, "v"); err != nil {
 		t.Fatal(err)
 	}
 	err := (Store{}).Delete(RememberKey)
@@ -230,7 +232,7 @@ func TestSaveRefusesStaleKeyringSurvivor(t *testing.T) {
 func TestMigrateToleratesUnavailableKeyring(t *testing.T) {
 	tempConfigDir(t)
 	noKeyring(t)
-	if err := fileSave(legacyCookieKey, "header"); err != nil {
+	if _, err := fileSave(legacyCookieKey, "header"); err != nil {
 		t.Fatal(err)
 	}
 	removed, err := (Store{}).Migrate()
@@ -255,7 +257,7 @@ func TestFileWriteRepairsMode(t *testing.T) {
 	if err := os.Chmod(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := fileSave(RememberKey, "secret"); err != nil {
+	if _, err := fileSave(RememberKey, "secret"); err != nil {
 		t.Fatal(err)
 	}
 	info, err := os.Stat(path)
@@ -290,7 +292,7 @@ func TestFileWriteReplacesSymlink(t *testing.T) {
 	if err := os.Symlink(target, path); err != nil {
 		t.Fatal(err)
 	}
-	if err := fileSave(RememberKey, "secret"); err != nil {
+	if _, err := fileSave(RememberKey, "secret"); err != nil {
 		t.Fatal(err)
 	}
 	info, err := os.Lstat(path)
@@ -332,12 +334,19 @@ func TestStorePrefersKeyring(t *testing.T) {
 func TestStoreFallsBackToFile(t *testing.T) {
 	tempConfigDir(t)
 	noKeyring(t)
-	var s Store
+	var notices bytes.Buffer
+	s := Store{Notices: &notices}
 	if err := s.Save(RememberKey, "v1"); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 	if got, err := s.Load(RememberKey); err != nil || got != "v1" {
 		t.Errorf("Load = %q, %v", got, err)
+	}
+	// The notice names the file, and goes where the caller said: the
+	// TUI's login form, never stderr under the screen.
+	path, _ := credentialsPath()
+	if got := notices.String(); !strings.Contains(got, path) {
+		t.Errorf("notice = %q, want it to name %s", got, path)
 	}
 }
 
@@ -410,7 +419,7 @@ func TestSaveClearsTheOtherBackend(t *testing.T) {
 	})
 	t.Run("keyring write succeeds, stale file copy", func(t *testing.T) {
 		tempConfigDir(t)
-		if err := fileSave(RememberKey, "old-account"); err != nil {
+		if _, err := fileSave(RememberKey, "old-account"); err != nil {
 			t.Fatalf("fileSave: %v", err)
 		}
 		memKeyring(t)
@@ -479,7 +488,7 @@ func TestLoadDoesNotInferAbsenceFromUnreadableKeyring(t *testing.T) {
 	if _, err := s.Load(RememberKey); !errors.Is(err, ErrKeyringUnavailable) {
 		t.Errorf("Load = %v, want ErrKeyringUnavailable", err)
 	}
-	if err := fileSave(RememberKey, "v"); err != nil {
+	if _, err := fileSave(RememberKey, "v"); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := s.Load(RememberKey); err != nil || got != "v" {

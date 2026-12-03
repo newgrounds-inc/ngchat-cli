@@ -1,6 +1,7 @@
-// Package ui is the fullscreen Bubble Tea interface: status bar, message
-// viewport, input line. Scrollback lives in the viewport (not the
-// terminal's), so paging keys and spoiler re-rendering are handled here.
+// Package ui is the fullscreen Bubble Tea interface: the splash and the
+// first run's login form, then the status bar, transcript and input
+// line. The transcript keeps its own history rather than the
+// terminal's, so paging keys and spoiler re-rendering are handled here.
 package ui
 
 import (
@@ -130,6 +131,15 @@ type Options struct {
 	// returns a line announcing a newer release, or "" for none. It may
 	// block on the network; the UI never waits for it.
 	UpdateNotice func() string
+	// Start, when set and New was given no client, prepares the run and
+	// starts the client off the UI loop, so the splash plays from the
+	// first frame instead of after a login on stdin. An error ends the
+	// program; StartErr returns it for main to print.
+	Start func() (*client.Client, error)
+	// Door is the login form Start's login talks to, when it may ask
+	// for one. Lines written to it with no form up wait for the join
+	// and land in the transcript, like the release notice.
+	Door *Door
 }
 
 // splashState is the opening animation in flight. The clock is the
@@ -143,6 +153,10 @@ type splashState struct {
 	fits    bool
 	start   time.Time
 	elapsed time.Duration
+	// waitFrom is the elapsed time maxSplash counts from: the start, or
+	// when Start handed over a client, so a login that took a minute
+	// still gets the caption's walk to online.
+	waitFrom time.Duration
 }
 
 // Model is the Bubble Tea root model.
@@ -226,6 +240,23 @@ type Model struct {
 	width, height int
 	// splash is non-nil only while the opening animation plays.
 	splash *splashState
+	// palette draws the finished wordmark above a login form once the
+	// splash is over or was never on.
+	palette splash.Palette
+
+	// start and doorCh are Options.Start and Options.Door. start is
+	// pending while chat is nil.
+	start  func() (*client.Client, error)
+	doorCh *Door
+	// door is the login form, nil while none is asked for.
+	door *doorState
+	// notes are lines from Door that no form has shown yet.
+	notes []string
+	// identLabel and ident are the username field's label and the
+	// account it named, kept above the password field.
+	identLabel, ident string
+	// startErr is why Start could not start the run.
+	startErr error
 }
 
 // New builds the UI over a running chat client.
@@ -252,6 +283,9 @@ func New(chat *client.Client, opts Options) Model {
 		html:    render.FromTheme(th),
 
 		checkUpdate: opts.UpdateNotice,
+		palette:     splash.FromTheme(th),
+		start:       opts.Start,
+		doorCh:      opts.Door,
 	}
 	// A nil *client.Client stored in the chatConn interface would not
 	// compare equal to nil (a typed nil is a non-nil interface), so the
@@ -262,7 +296,7 @@ func New(chat *client.Client, opts Options) Model {
 	if opts.Splash != nil {
 		m.splash = &splashState{
 			effect:  opts.Splash,
-			palette: splash.FromTheme(th),
+			palette: m.palette,
 			base:    splash.Wordmark(),
 			start:   time.Now(),
 		}
@@ -305,7 +339,19 @@ func waitEvent(ch <-chan client.Event) tea.Cmd {
 
 // Init implements tea.Model.
 func (m Model) Init() tea.Cmd {
-	cmds := []tea.Cmd{waitEvent(m.chat.Events()), tick(), textinput.Blink}
+	cmds := []tea.Cmd{tick(), textinput.Blink}
+	switch start := m.start; {
+	case m.chat != nil:
+		cmds = append(cmds, waitEvent(m.chat.Events()))
+	case start != nil:
+		cmds = append(cmds, func() tea.Msg {
+			chat, err := start()
+			return startedMsg{chat: chat, err: err}
+		})
+	}
+	if m.doorCh != nil {
+		cmds = append(cmds, waitDoor(m.doorCh))
+	}
 	if m.splash != nil {
 		cmds = append(cmds, frame())
 	}
@@ -337,7 +383,27 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 		m.layout(msg.Width, msg.Height)
 		m.fitSplash()
+		m.sizeDoor()
 		return m, nil
+
+	case promptMsg:
+		return m, tea.Batch(m.openDoor(msg), waitDoor(m.doorCh))
+
+	case noteMsg:
+		m.notes = append(m.notes, string(msg))
+		return m, waitDoor(m.doorCh)
+
+	case startedMsg:
+		m.door = nil
+		if msg.err != nil {
+			m.startErr = msg.err
+			return m, tea.Quit
+		}
+		m.chat, m.conn = msg.chat, msg.chat
+		if m.splash != nil {
+			m.splash.waitFrom = m.splash.elapsed
+		}
+		return m, waitEvent(m.chat.Events())
 
 	case frameMsg:
 		if m.splash == nil {
@@ -351,6 +417,12 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		return m, frame()
 
 	case tea.KeyPressMsg:
+		if m.door != nil {
+			if msg.String() == "ctrl+c" {
+				return m, tea.Quit
+			}
+			return m, m.doorKey(msg)
+		}
 		// Any key skips the splash and is spent doing so; only quit
 		// passes through, so ctrl+c never has to be pressed twice.
 		if m.splash != nil && msg.String() != "ctrl+c" {
@@ -436,6 +508,14 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		// textinput collapses its newlines to spaces, so a multi-line
 		// paste stays one draft and never sends on its own. Unlike a
 		// key, a paste during the splash is kept: it is content.
+		if d := m.door; d != nil {
+			if d.busy() {
+				return m, nil
+			}
+			var cmd tea.Cmd
+			d.input, cmd = d.input.Update(msg)
+			return m, cmd
+		}
 		if m.splash != nil {
 			m.endSplash()
 		}
@@ -532,14 +612,19 @@ func (m *Model) fitSplash() {
 }
 
 // splashOver is when the animation has finished and the client is
-// online, or has finished and waited maxSplash for it.
+// online, or has finished and waited maxSplash for it. Never while the
+// run is still starting: there is no chat screen to hand over to, and a
+// login form may be about to dock under the wordmark.
 func (m Model) splashOver() bool {
 	s := m.splash
-	if s.elapsed < s.effect.Duration() {
+	if s.elapsed < s.effect.Duration() || m.starting() {
 		return false
 	}
-	return m.state == client.StateOnline || s.elapsed >= maxSplash
+	return m.state == client.StateOnline || s.elapsed-s.waitFrom >= maxSplash
 }
+
+// starting reports whether Start has not answered yet.
+func (m Model) starting() bool { return m.chat == nil && m.start != nil }
 
 // endSplash hands the screen to the chat layout, which has been kept
 // current underneath all along.
@@ -586,6 +671,21 @@ func (m Model) Denied() string {
 	}
 	return ""
 }
+
+// StartErr is why Options.Start could not start the run (a bad chat
+// URL, a login the site refused for good), or nil. main prints it after
+// the program exits.
+func (m Model) StartErr() error { return m.startErr }
+
+// Unshown returns the login's lines that never reached the screen: the
+// run ended before the join that would have put them in the
+// transcript. main prints them, since one may be where the credential
+// was stored.
+func (m Model) Unshown() []string { return m.notes }
+
+// Abandoned reports whether the program ended before Start answered:
+// the user quit at the login form, or while the run was starting.
+func (m Model) Abandoned() bool { return m.starting() && m.startErr == nil }
 
 // leaves reports whether the stop is one the TUI should exit on rather
 // than sit disconnected: the user can do nothing about it from inside.
@@ -634,6 +734,10 @@ func (m *Model) handleEvent(e client.Event) {
 		}
 		if !m.joined {
 			m.joined = true
+			for _, n := range m.notes {
+				m.pushEvent(n, 0)
+			}
+			m.notes = nil
 			if m.updateNotice != "" {
 				m.pushEvent(m.updateNotice, 0)
 				m.updateNotice = ""
@@ -1321,6 +1425,9 @@ func (m Model) title() string {
 
 // content draws the whole screen: status bar, transcript, input, help.
 func (m Model) content() string {
+	if m.door != nil {
+		return m.doorView()
+	}
 	if m.splash != nil && m.splash.fits {
 		return m.splashView()
 	}

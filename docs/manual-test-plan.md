@@ -52,8 +52,11 @@ to a public issue without reading it.
       killed too (exit 137); the binary is ad-hoc signed only. After
       `xattr -d` it runs from Finder and the shell, and logs in. README
       and roadmap updated.
-- [x] `ngchat` with nothing stored prompts for identity, then password
-      (hidden), then a code. After login the TUI opens on `#general`.
+- [ ] `ngchat` with nothing stored plays the splash with a login form
+      under the wordmark: identity, then password (masked, identity
+      kept above it), then a code. After login the caption walks
+      `signing in…` → `connecting…` → `joining #general…` and the chat
+      opens; `logged in as` is in the transcript (ADR 0012).
 - [x] Keyring took the credential: macOS Keychain Access shows an
       `ngchat` item; Windows Credential Manager shows one under Windows
       Credentials; Linux with a Secret Service shows it in Seahorse or
@@ -95,6 +98,10 @@ to a public issue without reading it.
       site's message and a non-zero status.
 - [x] `ctrl+c` at any prompt exits quietly with status 130 and no error
       text.
+- [ ] Same at the TUI form, and `esc` at the password goes back to the
+      identity with the previous one as the default. A terminal too
+      small for the wordmark still shows the form; `-no-splash` shows
+      it over a still wordmark.
 - [x] Log in, then change the password on the site (or log out every
       device): the next run says signed out and prints `run ngchat
       login`; no reconnect loop, no repeated mint attempts (the

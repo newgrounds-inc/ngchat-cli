@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 
@@ -56,7 +57,13 @@ var kr = keyringBackend{
 // Store persists secrets in the OS keyring (macOS Keychain, Windows
 // Credential Manager, Linux Secret Service), falling back to a 0600 JSON
 // file under the user config dir on headless boxes without a keyring.
-type Store struct{}
+type Store struct {
+	// Notices receives the one line Save writes when the keyring refused
+	// the value and the file took it, naming the path. nil is stderr.
+	// The TUI passes its login form, since a write to stderr would land
+	// on top of the screen.
+	Notices io.Writer
+}
 
 // Save stores a secret under key, preferring the keyring. Whichever
 // backend takes the value, the other is cleared, so at most one holds
@@ -66,14 +73,24 @@ type Store struct{}
 // one that answers nothing, absent or locked, is tolerated, because
 // Load reads the file first and the file is what this Save writes, so
 // an entry that resurfaces when the keyring unlocks cannot shadow it.
-func (Store) Save(key, value string) error {
+func (s Store) Save(key, value string) error {
 	if err := kr.set(keyringService, key, value); err == nil {
 		return fileDelete(key)
 	}
 	if err := keyringClear(key); err != nil && !errors.Is(err, ErrKeyringUnavailable) {
 		return err
 	}
-	return fileSave(key, value)
+	path, err := fileSave(key, value)
+	if err != nil {
+		return err
+	}
+	w := s.Notices
+	if w == nil {
+		w = os.Stderr
+	}
+	fmt.Fprintf(w, "ngchat: no OS keyring available; credential stored in %s (0600)\n",
+		path)
+	return nil
 }
 
 // Load retrieves a secret, checking the fallback file then the keyring.
@@ -220,19 +237,17 @@ func fileWrite(path string, m map[string]string) error {
 	return nil
 }
 
-func fileSave(key, value string) error {
+// fileSave writes key to the fallback file and returns its path.
+func fileSave(key, value string) (string, error) {
 	m, path, err := fileRead()
 	if err != nil {
-		return err
+		return "", err
 	}
 	m[key] = value
 	if err := fileWrite(path, m); err != nil {
-		return err
+		return "", err
 	}
-	fmt.Fprintf(os.Stderr,
-		"ngchat: no OS keyring available; credential stored in %s (0600)\n",
-		path)
-	return nil
+	return path, nil
 }
 
 // fileDelete drops key from the fallback file. A missing file or key is
