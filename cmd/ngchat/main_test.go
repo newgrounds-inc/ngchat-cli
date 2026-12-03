@@ -252,7 +252,7 @@ func TestPickTheme(t *testing.T) {
 		{"", "ngchat", true},
 		{"ngchat", "ngchat", true},
 		{"classic", "classic", true},
-		{"neon", "", false},
+		{"vaporwave", "", false},
 	}
 	for _, c := range cases {
 		th, err := pickTheme(c.name)
@@ -263,7 +263,7 @@ func TestPickTheme(t *testing.T) {
 		if c.ok && th.Name != c.want {
 			t.Errorf("pickTheme(%q)=%q, want %q", c.name, th.Name, c.want)
 		}
-		if !c.ok && !strings.Contains(err.Error(), "classic, ngchat") {
+		if !c.ok && !strings.Contains(err.Error(), "classic, fathom") {
 			t.Errorf("pickTheme(%q) error does not list the themes: %v", c.name, err)
 		}
 	}

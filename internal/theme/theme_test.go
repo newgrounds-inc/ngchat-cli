@@ -3,7 +3,6 @@ package theme
 import (
 	"image/color"
 	"reflect"
-	"strings"
 	"testing"
 
 	"charm.land/lipgloss/v2"
@@ -43,6 +42,7 @@ func TestLookup(t *testing.T) {
 	}{
 		{"ngchat", true},
 		{"classic", true},
+		{"ngchat-light", true},
 		{"", false},
 		{"NGCHAT", false},
 		{"solarized", false},
@@ -58,13 +58,27 @@ func TestLookup(t *testing.T) {
 	}
 }
 
-func TestDefaultIsListed(t *testing.T) {
-	names := strings.Join(Names(), ",")
-	if !strings.Contains(names, Default().Name) {
-		t.Errorf("default %q not in Names() %q", Default().Name, names)
+// TestDefaultsAreListed: both defaults are real built-ins of the kind
+// they are the default for, and the set is five of each kind.
+func TestDefaultsAreListed(t *testing.T) {
+	for _, d := range []struct {
+		th    Theme
+		light bool
+	}{{Default(), false}, {DefaultLight(), true}} {
+		got, ok := Lookup(d.th.Name)
+		if !ok || got.Light != d.light {
+			t.Errorf("default %q: listed=%v light=%v, want listed light=%v",
+				d.th.Name, ok, got.Light, d.light)
+		}
 	}
-	if want := "classic,ngchat"; names != want {
-		t.Errorf("Names()=%q, want %q", names, want)
+	light := 0
+	for _, name := range Names() {
+		if th, _ := Lookup(name); th.Light {
+			light++
+		}
+	}
+	if n := len(Names()); n != 10 || light != 5 {
+		t.Errorf("%d themes, %d light; want 10, 5", n, light)
 	}
 }
 
@@ -89,14 +103,25 @@ func TestForProfile(t *testing.T) {
 			t.Errorf("ForProfile(%v) changed the theme", p)
 		}
 	}
-	basic := th.ForProfile(colorprofile.ANSI)
-	if basic.Name != th.Name {
-		t.Errorf("ANSI name = %q, want %q", basic.Name, th.Name)
-	}
-	v := reflect.ValueOf(basic)
-	for i := range v.NumField() {
-		if f := v.Field(i); f.Kind() == reflect.Interface && f.IsNil() {
-			t.Errorf("ANSI role %s is unset", v.Type().Field(i).Name)
+	for _, th := range []Theme{Default(), DefaultLight()} {
+		basic := th.ForProfile(colorprofile.ANSI)
+		if basic.Name != th.Name || basic.Light != th.Light {
+			t.Errorf("ANSI %q/%v, want %q/%v", basic.Name, basic.Light,
+				th.Name, th.Light)
+		}
+		want := ansi16
+		if th.Light {
+			want = ansi16Light
+		}
+		if basic.Username != want.Username {
+			t.Errorf("%s: ANSI took the wrong palette", th.Name)
+		}
+		v := reflect.ValueOf(basic)
+		for i := range v.NumField() {
+			if f := v.Field(i); f.Kind() == reflect.Interface && f.IsNil() {
+				t.Errorf("%s: ANSI role %s is unset", th.Name,
+					v.Type().Field(i).Name)
+			}
 		}
 	}
 }
@@ -105,7 +130,13 @@ func TestForProfile(t *testing.T) {
 // on 16-color terminals: each bar's text against its fill, and the
 // roles a reader tells apart by color alone.
 func TestANSI16KeepsRolesApart(t *testing.T) {
-	b := ansi16
+	for _, b := range []Theme{ansi16, ansi16Light} {
+		rolesApart(t, b)
+	}
+}
+
+func rolesApart(t *testing.T, b Theme) {
+	t.Helper()
 	pairs := []struct {
 		what string
 		a, b color.Color
