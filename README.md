@@ -21,10 +21,6 @@ Grab a binary from [Releases](../../releases), or:
 go install github.com/newgrounds-inc/ngchat-cli/cmd/ngchat@v1.0.0-rc.13
 ```
 
-Until `v1.0.0` is tagged, `@latest` resolves to the old `v0.1.0`
-scaffold rather than the current release candidate, so name the
-version.
-
 Each release ships a `checksums.txt` next to the archives. It catches a
 corrupt download, not a swapped one: it is published from the same
 release as the archives and is not signed. Builds are reproducible
@@ -50,7 +46,9 @@ Windows Terminal is not blocked. To clear the download mark instead:
 Unblock-File .\ngchat.exe
 ```
 
-`go install` builds locally and needs none of this.
+`go install` builds locally and needs none of this. Until `v1.0.0` is
+tagged, though, `@latest` resolves to the old `v0.1.0` scaffold rather
+than the current release candidate, so name the version as above.
 
 The Linux and macOS tests gate every release. Windows builds are
 best-effort: they are published and CI runs the tests there, but nobody
@@ -105,14 +103,17 @@ the host is loopback, and the chat host must be on the site's domain.
 
 ## In the terminal
 
-- **Keys.** `ctrl+s` reveals spoilers, `ctrl+t` toggles timestamps,
-  `pgup`/`pgdn` scrolls a page and `↑`/`↓` a line (so does the mouse
-  wheel, in terminals that send it as arrows in full-screen apps, such
-  as Ghostty), `end` jumps back to the newest message and `home`
-  (on an empty line) to the oldest, and `ctrl+c`, `ctrl+d` on an empty
-  line, or `/quit` leaves. Scrolled up while chat carries on? The help row
-  turns into a banner counting what arrived below (`↓ 12 new · 1
-  mention · end to jump`); typing or sending follows again.
+- **Keys.** `/keys` lists them all in the chat, and so does `f1`
+  where the terminal passes it on (GNOME Terminal keeps it for its own
+  help); `ngchat -help` prints the same list. `ctrl+s` reveals
+  spoilers, `ctrl+t` toggles timestamps, `pgup`/`pgdn` scrolls a page
+  and `↑`/`↓` a line (so does the mouse wheel, in terminals that send
+  it as arrows in full-screen apps, such as Ghostty), `end` jumps back
+  to the newest message and `home` (on an empty line) to the oldest,
+  and `ctrl+c`, `ctrl+d` on an empty line, or `/quit` leaves. Scrolled
+  up while chat carries on? The help row turns into a banner counting
+  what arrived below (`↓ 12 new · 1 mention · end to jump`); typing or
+  sending follows again.
 - **Away.** The window title is `ngchat · #channel`, and turns into
   `(3) ngchat`, or `(@1) ngchat` for mentions, while you are scrolled
   up or in another window. A `── new since 16:42 ──` divider marks
@@ -161,6 +162,25 @@ the host is loopback, and the chat host must be on the site's domain.
   in the user cache directory (`~/.cache/ngchat/update.json` on Linux).
   `NGCHAT_NO_UPDATE_CHECK=1` turns it off, and a local build never
   checks.
+
+## Accessibility
+
+- **Motion.** The opening animation redraws the whole screen 30 times
+  a second until it ends, a few seconds after connecting or on any
+  key. `-no-splash` or `NGCHAT_NO_SPLASH=1` skips it.
+- **Screen readers.** ngchat draws a full-screen view in the
+  terminal's alternate screen, so the chat is not in the terminal's
+  own scrollback, and the status bar redraws whenever someone starts
+  or stops typing (and each second of a reconnect countdown), which a
+  reader that follows screen changes may announce. There is no plain,
+  line-by-line mode yet; it is on the [roadmap](docs/roadmap.md).
+  `ngchat login` asks for your login as ordinary terminal prompts.
+- **Color.** `NO_COLOR` is honored, and nothing is told by color
+  alone: mentions keep a reversed bar, errors a `✕`, the message of
+  the day its box. `NGCHAT_THEME` picks a theme (see Colors above).
+- **Sound.** `-quiet` drops the terminal bell and desktop
+  notifications; mentions stay highlighted.
+- **Keys.** Everything is on the keyboard; `/keys` lists the keys.
 
 ## Development
 
