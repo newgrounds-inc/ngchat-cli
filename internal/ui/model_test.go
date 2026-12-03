@@ -17,6 +17,7 @@ import (
 	"github.com/newgrounds-inc/ngchat-cli/internal/client"
 	"github.com/newgrounds-inc/ngchat-cli/internal/complete"
 	"github.com/newgrounds-inc/ngchat-cli/internal/protocol"
+	"github.com/newgrounds-inc/ngchat-cli/internal/render"
 	"github.com/newgrounds-inc/ngchat-cli/internal/splash"
 	"github.com/newgrounds-inc/ngchat-cli/internal/theme"
 	"github.com/newgrounds-inc/ngchat-cli/internal/transcript"
@@ -33,9 +34,16 @@ func newModel() Model { return New(nil, Options{Channel: "general"}) }
 // rows is what the model's transcript holds.
 func rows(m Model) []transcript.Row { return m.tr.Rows() }
 
-// rowText is the plain text of a Text-carrying row (event, error,
-// roster); how it is drawn is the transcript package's to test.
-func rowText(m Model, i int) string { return plain(rows(m)[i].Text) }
+// rowText is the plain text of a row: Text for an event, error or
+// roster row, the MOTD's HTML converted. How it is drawn is the
+// transcript package's to test.
+func rowText(m Model, i int) string {
+	r := rows(m)[i]
+	if r.Kind == transcript.MOTD {
+		return plain(render.Text(r.HTML))
+	}
+	return plain(r.Text)
+}
 
 func TestPushMessageClassifiesVariants(t *testing.T) {
 	tests := []struct {
@@ -103,8 +111,8 @@ func TestMOTDFollowsBackfill(t *testing.T) {
 	if len(rows(m)) != 2 {
 		t.Fatalf("rows = %d, want history then MOTD", len(rows(m)))
 	}
-	if got := rowText(m, 1); got != "Welcome to NG Chat" {
-		t.Errorf("MOTD row = %q", got)
+	if r := rows(m)[1]; r.Kind != transcript.MOTD || r.HTML != "Welcome to <b>NG Chat</b>" {
+		t.Errorf("MOTD row = %+v", r)
 	}
 }
 

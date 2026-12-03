@@ -729,7 +729,7 @@ func (m *Model) handleEvent(e client.Event) {
 		// Below the history so it is the first thing read on join, like
 		// the site's banner, rather than scrolled off by the backfill.
 		if m.motd != "" && m.motd != m.motdShown {
-			m.pushEvent(m.html.Text(m.motd), 0)
+			m.tr.Append(transcript.Row{Kind: transcript.MOTD, HTML: m.motd, At: time.Now()})
 			m.motdShown = m.motd
 		}
 		if !m.joined {

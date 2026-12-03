@@ -18,6 +18,16 @@ hidden rather than a placeholder that was rendered once.
 `Roster` exists because the `/who` listing carries its own dimming for
 away users and must not be wrapped in the event style on top.
 
+`MOTD` keeps its HTML like a chat row but draws as a box titled
+"message of the day" in the secondary role (the site's MOTD color),
+body at full strength, with a blank line above and below. The borders
+are what set it apart under `NO_COLOR`. It is the one row whose
+drawing is lines rather than one wrapped string, so `wrap` handles it
+before either layout; it starts after the bar column (and time) in
+the wide layout and at column 0 in the narrow one. A viewport too
+narrow to frame the title (under about 25 columns) drops the frame and
+draws the bold title over the wrapped body, so no text is clipped.
+
 `Unread` is the divider the UI places where the reader stopped
 reading. The transcript holds at most one: appending another deletes
 the old one and rebuilds the line table around the anchor, once per

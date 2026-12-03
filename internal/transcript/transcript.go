@@ -48,9 +48,13 @@ const (
 	Server
 	// DM is a direct message, marked "[DM]" before the speaker.
 	DM
-	// Event is something that happened (a join, a notice, the MOTD):
-	// plain Text drawn faint.
+	// Event is something that happened (a join, a notice): plain Text
+	// drawn faint.
 	Event
+	// MOTD is the server's message of the day: HTML drawn at full
+	// strength in a titled box with a blank line either side, so the
+	// first thing read on join does not sink into the history above it.
+	MOTD
 	// Error is something that failed: plain Text in the error color.
 	Error
 	// Roster is the /who listing: plain Text drawn as given, since it
@@ -100,7 +104,7 @@ const (
 )
 
 // Row is one entry in the transcript. HTML is for Chat, Me, Slap,
-// Server and DM and is converted on every draw so a reveal can show
+// Server, DM and MOTD and is converted on every draw so a reveal can show
 // what a hidden spoiler held; Text is for Event, Error and Roster and
 // must already be rendered and sanitized. Username is the speaker, or
 // for Joined and Left who came or went. At is always the caller's: the
@@ -133,6 +137,9 @@ type styles struct {
 	// unread is the Unread divider: the accent role, since it is the
 	// line a returning reader looks for, where a reconnect's is faint.
 	unread lipgloss.Style
+	// frame and title draw the MOTD box in the secondary role, the
+	// site's MOTD color.
+	frame, title lipgloss.Style
 	// body converts message HTML with the theme's link, code and emote
 	// colors.
 	body render.Palette
@@ -144,6 +151,8 @@ func newStyles(t theme.Theme) styles {
 		mentionBar: lipgloss.NewStyle().Foreground(t.Warning),
 		dmBar:      lipgloss.NewStyle().Foreground(t.Accent),
 		unread:     lipgloss.NewStyle().Foreground(t.Accent),
+		frame:      lipgloss.NewStyle().Foreground(t.Secondary),
+		title:      lipgloss.NewStyle().Bold(true).Foreground(t.Secondary),
 		body:       render.FromTheme(t),
 		user:       lipgloss.NewStyle().Bold(true).Foreground(t.Username),
 		modUser:    lipgloss.NewStyle().Bold(true).Foreground(t.Secondary),
@@ -475,6 +484,16 @@ func (t Transcript) wide() bool { return t.vp.Width() >= gutterBelow }
 // wrap draws row i and splits it into screen lines at the viewport
 // width.
 func (t Transcript) wrap(i int) []string {
+	if t.rows[i].Kind == MOTD {
+		// The box needs a line per border, so neither layout's
+		// one-string-per-row drawing fits it; it only moves where it
+		// starts.
+		lead := " "
+		if !t.wide() {
+			lead = ""
+		}
+		return t.boxed(t.rows[i], lead)
+	}
 	if !t.wide() {
 		w := lipgloss.NewStyle().Width(t.vp.Width())
 		return strings.Split(w.Render(t.drawInline(t.rows[i])), "\n")
@@ -653,6 +672,46 @@ func (t Transcript) drawWide(i int) []string {
 	first := lead + pad + name + t.st.event.Render(sep)
 	rest := blank + strings.Repeat(" ", t.gutter) + t.st.event.Render(sep)
 	return hang(first, rest, t.body(r), width)
+}
+
+// boxed draws the MOTD as a rounded box after lead, filling the rest
+// of the line, with the time (when shown) before the top border:
+//
+//	13:05  ╭─ message of the day ─────────────╮
+//	       │ Welcome to NG Chat, wrapped       │
+//	       │ inside the box                    │
+//	       ╰───────────────────────────────────╯
+//
+// The borders are drawn rather than color alone so the box still
+// stands apart under NO_COLOR. Too narrow for the box, it draws as the
+// bold title over the wrapped body.
+func (t Transcript) boxed(r Row, lead string) []string {
+	if s := t.stamp(r); s != "" {
+		lead += t.st.time.Render(s) + "  "
+	}
+	blank := strings.Repeat(" ", lipgloss.Width(lead))
+	const title = " message of the day "
+	text := t.st.body.Text(r.HTML)
+	// inner is the body's width between "│ " and " │". A viewport too
+	// narrow to frame the title drops the frame rather than clip the
+	// body, which the viewport would otherwise cut with no way back.
+	inner := t.vp.Width() - lipgloss.Width(lead) - 4
+	if inner <= lipgloss.Width(title) {
+		out := []string{"", lead + t.st.title.Render(strings.TrimSpace(title))}
+		out = append(out, hang(blank, blank, text, t.vp.Width())...)
+		return append(out, "")
+	}
+	f := t.st.frame
+	top := f.Render("╭─") + t.st.title.Render(title) +
+		f.Render(strings.Repeat("─", inner+1-lipgloss.Width(title))+"╮")
+	out := []string{"", lead + top}
+	body := lipgloss.NewStyle().Width(inner).Render(text)
+	for _, l := range strings.Split(body, "\n") {
+		l += strings.Repeat(" ", max(0, inner-lipgloss.Width(l)))
+		out = append(out, blank+f.Render("│ ")+l+f.Render(" │"))
+	}
+	bottom := f.Render("╰" + strings.Repeat("─", inner+2) + "╯")
+	return append(out, blank+bottom, "")
 }
 
 // speaker is the styled name column, cut to fit the gutter. A DM's

@@ -488,6 +488,63 @@ func TestWideLayout(t *testing.T) {
 	}
 }
 
+// TestMOTDBox: the message of the day is boxed and titled in both
+// layouts, its body wrapped inside the borders, so it stands apart
+// from the history even under NO_COLOR.
+func TestMOTDBox(t *testing.T) {
+	motd := Row{Kind: MOTD, HTML: "Welcome to <b>NG Chat</b>, be nice", At: when}
+	tests := []struct {
+		name  string
+		width int
+		times bool
+		want  []string
+	}{
+		{"wide", 60, false, []string{
+			" ╭─ message of the day ────────────────────────────────────╮",
+			" │ Welcome to NG Chat, be nice                             │",
+			" ╰─────────────────────────────────────────────────────────╯",
+		}},
+		{"wide with times", 60, true, []string{
+			" 13:05  ╭─ message of the day ─────────────────────────────╮",
+			"        │ Welcome to NG Chat, be nice                      │",
+			"        ╰──────────────────────────────────────────────────╯",
+		}},
+		{"narrow wraps", 30, false, []string{
+			"╭─ message of the day ───────╮",
+			"│ Welcome to NG Chat, be     │",
+			"│ nice                       │",
+			"╰────────────────────────────╯",
+		}},
+		{"too narrow for the box", 20, false, []string{
+			"message of the day",
+			"Welcome to NG Chat,",
+			"be nice",
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			tr := New(theme.Default())
+			tr.Resize(tc.width, 10)
+			tr.SetOptions(Options{ShowTimes: tc.times})
+			tr.Append(motd)
+			if got := screen(tr); !slices.Equal(got, tc.want) {
+				t.Errorf("screen =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(tc.want, "\n"))
+			}
+			for _, l := range strings.Split(plain(tr.View()), "\n") {
+				if w := len([]rune(strings.TrimRight(l, " "))); w > tc.width {
+					t.Errorf("line %q is %d wide, viewport %d", l, w, tc.width)
+				}
+			}
+			// The blank line either side is what keeps it off the
+			// history, and screen drops blank lines, so pin them here.
+			lines := tr.wrap(0)
+			if lines[0] != "" || lines[len(lines)-1] != "" {
+				t.Errorf("MOTD lines %q do not start and end blank", lines)
+			}
+		})
+	}
+}
+
 // TestNarrowFallsBackInline: below gutterBelow columns the name column
 // would leave the body too little room, so rows draw as "<name> body".
 func TestNarrowFallsBackInline(t *testing.T) {
