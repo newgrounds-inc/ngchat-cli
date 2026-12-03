@@ -2143,3 +2143,162 @@ func TestEmojiCompletionTextEmoticonsNeverOpen(t *testing.T) {
 		t.Fatalf("completion after \"http://\" = %+v, want none open", m.completion)
 	}
 }
+
+// focus feeds a focus change through Update, which is where the away
+// spell starts and ends.
+func focus(m Model, on bool) Model {
+	var msg tea.Msg = tea.BlurMsg{}
+	if on {
+		msg = tea.FocusMsg{}
+	}
+	next, _ := m.Update(msg)
+	return next.(Model)
+}
+
+func say(m *Model, name, html string, mentions ...string) {
+	m.handleEvent(client.Event{Msg: protocol.Message{Name: "message",
+		Username: name, Message: html, Mentions: mentions}})
+}
+
+// TestAwayWhileBlurred: messages from others while the window is
+// blurred are counted into the title, the first of them is preceded by
+// the unread divider, and focus clears the counts but keeps the
+// divider where the reader left off. Self and backfill never count.
+func TestAwayWhileBlurred(t *testing.T) {
+	m := sized(newModel(), 80, 24)
+	m.self = "Me"
+	m.bell = &bytes.Buffer{}
+	say(&m, "bob", "before")
+	if got := m.View().WindowTitle; got != "ngchat · #general" {
+		t.Errorf("title = %q, want the channel", got)
+	}
+
+	m = focus(m, false)
+	say(&m, "Me", "my own")
+	m.handleEvent(client.Event{Backfill: true, Msg: protocol.Message{
+		Name: "message", Username: "bob", Message: "old"}})
+	if m.unread != 0 || slices.ContainsFunc(rows(m), func(r transcript.Row) bool {
+		return r.Kind == transcript.Unread
+	}) {
+		t.Fatal("self or backfill counted, or placed the divider")
+	}
+	say(&m, "bob", "one")
+	say(&m, "bob", "two")
+	if got := m.View().WindowTitle; got != "(2) ngchat" {
+		t.Errorf("title = %q, want (2) ngchat", got)
+	}
+	say(&m, "bob", "hey", "@me")
+	if got := m.View().WindowTitle; got != "(@1) ngchat" {
+		t.Errorf("title = %q, want mentions to outrank unread", got)
+	}
+	var kinds []transcript.Kind
+	for _, r := range rows(m) {
+		kinds = append(kinds, r.Kind)
+	}
+	want := []transcript.Kind{transcript.Chat, transcript.Chat, transcript.Chat,
+		transcript.Unread, transcript.Chat, transcript.Chat, transcript.Chat}
+	if !slices.Equal(kinds, want) {
+		t.Errorf("row kinds = %v, want %v", kinds, want)
+	}
+
+	m = focus(m, true)
+	if got := m.View().WindowTitle; got != "ngchat · #general" {
+		t.Errorf("title after focus = %q, want the channel", got)
+	}
+	if m.unread != 0 || m.mentions != 0 {
+		t.Errorf("counts after focus = %d/%d, want cleared", m.unread, m.mentions)
+	}
+	if rows(m)[3].Kind != transcript.Unread {
+		t.Error("focus removed the divider; it marks where reading resumes")
+	}
+
+	// A spell in which nothing is said leaves no second mark.
+	m = focus(focus(m, false), true)
+	say(&m, "bob", "back")
+	if n := len(rows(m)); n != 8 || rows(m)[n-1].Kind != transcript.Chat {
+		t.Errorf("rows = %d, want the message alone after an empty spell", n)
+	}
+}
+
+// TestBannerCounts: scrolled up, the banner counts what arrived below
+// instead of saying "more messages below" whatever the number, and the
+// jump back clears it.
+func TestBannerCounts(t *testing.T) {
+	m, _ := completionModel()
+	m = sized(m, 80, 24)
+	m.self = "Me"
+	m.bell = &bytes.Buffer{}
+	for i := 0; i < 60; i++ {
+		m.pushEvent(fmt.Sprint(i), 0)
+	}
+	banner := func(m Model) string {
+		rows := strings.Split(plain(m.content()), "\n")
+		return strings.TrimSpace(rows[len(rows)-1])
+	}
+	m = press(m, tea.KeyPressMsg{Code: tea.KeyPgUp})
+	if got := banner(m); got != "↓ more messages below · end to jump" {
+		t.Errorf("banner with nothing new = %q", got)
+	}
+	say(&m, "bob", "one")
+	say(&m, "bob", "hey", "@me")
+	say(&m, "bob", "hey again", "@me")
+	if got := banner(m); got != "↓ 3 new · 2 mentions · end to jump" {
+		t.Errorf("banner = %q", got)
+	}
+	if len(m.alerts) != 0 {
+		t.Error("a mention while focused but scrolled up sent a notification")
+	}
+	m = press(m, tea.KeyPressMsg{Code: tea.KeyEnd})
+	if m.unread != 0 || m.mentions != 0 {
+		t.Errorf("counts after end = %d/%d, want cleared", m.unread, m.mentions)
+	}
+}
+
+// TestDesktopNotification: a mention or DM while blurred is sent as one
+// OSC 9 sequence whose text is plain: no markup, nothing from the
+// network that could end the sequence early, and no spoiler's text.
+// -quiet sends none.
+func TestDesktopNotification(t *testing.T) {
+	m := sized(newModel(), 80, 24)
+	m.self = "Me"
+	m.bell = &bytes.Buffer{}
+	m = focus(m, false)
+	say(&m, "bob", "plain chatter")
+	say(&m, "bob", `<b>look</b>&#27;]0;pwned&#7; here`, "@me")
+	m.handleEvent(client.Event{Msg: protocol.Message{Name: "directMessage",
+		Username: "al\x1bice", Message: "psst"}})
+	m.handleEvent(client.Event{Msg: protocol.Message{Name: "message",
+		Username: "bob", Message: "the twist", Mentions: []string{"@me"},
+		IsSpoiler: true}})
+
+	var got []string
+	for _, cmd := range m.flushAlerts() {
+		raw, ok := cmd().(tea.RawMsg)
+		if !ok {
+			t.Fatalf("alert command produced %T, want tea.RawMsg", cmd())
+		}
+		got = append(got, raw.Msg.(string))
+	}
+	want := []string{"\x1b]9;bob: look]0;pwned here\a",
+		"\x1b]9;[DM] alice: psst\a", "\x1b]9;bob: spoiler\a"}
+	if !slices.Equal(got, want) {
+		t.Errorf("notifications = %q, want %q", got, want)
+	}
+	if len(m.flushAlerts()) != 0 {
+		t.Error("flushAlerts did not empty the queue")
+	}
+
+	m.quiet = true
+	say(&m, "bob", "again", "@me")
+	if len(m.alerts) != 0 {
+		t.Error("-quiet must suppress notifications")
+	}
+}
+
+// TestViewReportsFocus: focus reporting is always requested; a
+// terminal that never answers simply stays "focused".
+func TestViewReportsFocus(t *testing.T) {
+	if !newModel().View().ReportFocus {
+		t.Error("View does not request focus reports")
+	}
+}

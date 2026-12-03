@@ -23,7 +23,35 @@ the chrome and the open completion list.
 The web's "more messages below" control is the help row while the
 reader is not following (`helpLine`), rather than a row of its own or
 an overlay: neither resizes the viewport under the reader nor covers a
-line they paged to.
+line they paged to. It counts what arrived since they scrolled away
+(see Away).
+
+## Away
+
+`syncAway` runs after every `Update` and keeps `awaySince`: set when
+the reader leaves (a `tea.BlurMsg`, or the transcript stops
+following), cleared with the counts when they are back. Running it
+after every message, instead of at each key that scrolls, is what lets
+a resize or a completion list that changes `Following` count too.
+`focused` starts true, so a terminal that never reports focus (or tmux
+without `focus-events`) behaves as before: away only while scrolled
+up, no notifications.
+
+`pushMessage` does the rest for a live message from someone else
+during a spell: the first one appends the `Unread` divider stamped
+with `awaySince`, each bumps `unread` (and `mentions`), and a mention
+while blurred queues a desktop notification unless `-quiet`. The
+divider is not removed on return, since it is where a returning
+reader looks; the transcript keeps one, so the next spell's moves it.
+A spell in which nothing is said leaves none.
+
+Notifications leave as `tea.Raw` OSC 9 from the `client.Event` case
+(`flushAlerts`), so the renderer writes them between frames; the bell
+still goes straight to `bell`. Their text is the speaker and the
+message, ANSI stripped and passed through `render.Line`, since a
+control character there could end the sequence early. The window
+title and focus reporting are declared on the `tea.View`; Bubble Tea
+clears the title on exit.
 
 ## Splash
 

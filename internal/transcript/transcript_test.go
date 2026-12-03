@@ -73,6 +73,10 @@ func TestDividersFillTheWidth(t *testing.T) {
 			"── reconnected 17:03 " + strings.Repeat("─", 39)},
 		{"reconnected with times", Row{Kind: Reconnected, At: at}, true,
 			"17:03 ── reconnected " + strings.Repeat("─", 39)},
+		{"unread", Row{Kind: Unread, At: at}, false,
+			"── new since 17:03 " + strings.Repeat("─", 41)},
+		{"unread with times", Row{Kind: Unread, At: at}, true,
+			"17:03 ── new " + strings.Repeat("─", 47)},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -256,6 +260,40 @@ func TestAppendKeepsScrolledUpReader(t *testing.T) {
 	tr.PageDown()
 	if !tr.Following() {
 		t.Error("paging down from one screen up did not reach the bottom")
+	}
+}
+
+// TestUnreadMoves: the transcript holds one Unread divider. Appending
+// another removes the first, and a reader scrolled up stays on the row
+// they were reading although a row above it went away.
+func TestUnreadMoves(t *testing.T) {
+	tr := New(theme.Default())
+	tr.Resize(80, 5)
+	tr.Append(Row{Kind: Unread, At: when})
+	for i := 0; i < 30; i++ {
+		tr.Append(event(fmt.Sprint(i)))
+	}
+	tr.PageUp()
+	top := screen(tr)[0]
+	tr.Append(Row{Kind: Unread, At: when})
+	tr.Append(event("later"))
+
+	var unread []int
+	for i, r := range tr.Rows() {
+		if r.Kind == Unread {
+			unread = append(unread, i)
+		}
+	}
+	if !slices.Equal(unread, []int{30}) {
+		t.Errorf("Unread rows at %v, want only the new one at 30", unread)
+	}
+	if got := screen(tr)[0]; got != top {
+		t.Errorf("top line = %q after the divider moved, want %q", got, top)
+	}
+	tr.Follow()
+	got := strings.Join(screen(tr), "\n")
+	if !strings.Contains(got, "── new since 13:05") || !strings.Contains(got, "later") {
+		t.Errorf("bottom = %q, want the divider above the new row", got)
 	}
 }
 
@@ -509,6 +547,10 @@ func TestJoinLeaveCollapse(t *testing.T) {
 		{"someone else", []Row{joined("bob", when), left("ann", when)},
 			[]Kind{Joined, Left}},
 		{"leave alone", []Row{left("bob", when)}, []Kind{Left}},
+		{"across an old unread divider", []Row{joined("bob", when),
+			{Kind: Unread, At: when.Add(-time.Hour)}, chat("ann", "hi"),
+			left("bob", when.Add(time.Second))},
+			[]Kind{JoinedLeft, Unread, Chat}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

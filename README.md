@@ -61,7 +61,7 @@ report what breaks.
 
 ```sh
 ngchat            # join #general
-ngchat -quiet     # same, without the terminal bell on mentions and DMs
+ngchat -quiet     # same, without the bell or notifications on mentions and DMs
 ngchat -debug     # also write redacted frames to a log; path printed on exit
 ngchat -no-splash # skip the opening animation (NGCHAT_NO_SPLASH=1 does the same)
 ngchat -version   # print the version and exit
@@ -109,8 +109,13 @@ the host is loopback, and the chat host must be on the site's domain.
   wheel, in terminals that send it as arrows in full-screen apps, such
   as Ghostty), `end` jumps back to the newest message,
   `ctrl+c` quits. Scrolled up while chat carries on? The help row
-  turns into a "more messages below" banner; typing or sending
-  follows again.
+  turns into a banner counting what arrived below (`↓ 12 new · 1
+  mention · end to jump`); typing or sending follows again.
+- **Away.** The window title is `ngchat · #channel`, and turns into
+  `(3) ngchat`, or `(@1) ngchat` for mentions, while you are scrolled
+  up or in another window. A `── new since 16:42 ──` divider marks
+  where you stopped reading. Terminals that report focus (most do;
+  tmux needs `focus-events on`) count while in the background too.
 - **Tab completion.** `@` opens a list of who is in the room
   (`tab`/`shift+tab` or the up/down arrows move, `enter` accepts,
   `esc` closes; a window under about 9 rows previews the candidate in
@@ -123,8 +128,10 @@ the host is loopback, and the chat host must be on the site's domain.
 - **Slash commands.** `/who` lists who is in the channel (mods marked
   `@`, away users dimmed). Everything else (`/me`, `/slap`, `/dm`,
   `/roll`, ...) goes to the server, which parses it.
-- **Mentions and DMs** are highlighted and ring the terminal bell;
-  `-quiet` keeps the highlight and drops the bell.
+- **Mentions and DMs** are highlighted and ring the terminal bell.
+  While the window is in the background they also send a desktop
+  notification (OSC 9: iTerm2, WezTerm, Ghostty). `-quiet` keeps the
+  highlight and drops the bell and the notification.
 - **Links** are clickable in terminals that speak OSC 8 hyperlinks
   (kitty, foot, WezTerm, Ghostty, iTerm2, Windows Terminal, GNOME
   Terminal).

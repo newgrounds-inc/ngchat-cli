@@ -73,6 +73,11 @@ const (
 	// collapsed into one faint centered row so a flaky connection does
 	// not fill the screen with pairs. Callers never append it.
 	JoinedLeft
+	// Unread marks where the reader stopped reading: drawn as a divider
+	// naming At, the time they looked away. The transcript holds at most
+	// one; appending another removes the old one, so the mark moves
+	// rather than piling up.
+	Unread
 )
 
 // ChurnWindow is how close a Left must follow its user's Joined for
@@ -125,6 +130,9 @@ type styles struct {
 	// mentionBar and dmBar color the accent bar down the left edge of a
 	// mention and of every DM, the reader's own echoes included.
 	mentionBar, dmBar lipgloss.Style
+	// unread is the Unread divider: the accent role, since it is the
+	// line a returning reader looks for, where a reconnect's is faint.
+	unread lipgloss.Style
 	// body converts message HTML with the theme's link, code and emote
 	// colors.
 	body render.Palette
@@ -135,6 +143,7 @@ func newStyles(t theme.Theme) styles {
 	return styles{
 		mentionBar: lipgloss.NewStyle().Foreground(t.Warning),
 		dmBar:      lipgloss.NewStyle().Foreground(t.Accent),
+		unread:     lipgloss.NewStyle().Foreground(t.Accent),
 		body:       render.FromTheme(t),
 		user:       lipgloss.NewStyle().Bold(true).Foreground(t.Username),
 		modUser:    lipgloss.NewStyle().Bold(true).Foreground(t.Secondary),
@@ -193,9 +202,22 @@ func New(t theme.Theme) Transcript {
 
 // Append adds a row at the bottom. A reader following the newest row
 // keeps following; one scrolled up stays on the row they were reading,
-// even when the cap drops rows above it.
+// even when the cap drops rows above it. Appending an Unread row
+// removes the one already held, if any.
 func (t *Transcript) Append(r Row) {
 	a := t.locate()
+	moved := false
+	if r.Kind == Unread {
+		if i := slices.IndexFunc(t.rows, func(r Row) bool {
+			return r.Kind == Unread
+		}); i >= 0 {
+			t.rows = slices.Delete(t.rows, i, i+1)
+			if !a.bottom && a.item > i {
+				a.item--
+			}
+			moved = true
+		}
+	}
 	if r.Kind == Left {
 		if i := t.churned(r); i >= 0 {
 			t.rows[i].Kind = JoinedLeft
@@ -217,7 +239,10 @@ func (t *Transcript) Append(r Row) {
 	if !t.sized {
 		return
 	}
-	if w := min(labelWidth(r), maxGutter); w > t.gutter {
+	// Removing the old Unread row shifted every line after it, so the
+	// line table is rebuilt; that happens once per time the reader looks
+	// away, not per message.
+	if w := min(labelWidth(r), maxGutter); w > t.gutter || moved {
 		t.rebuild(a)
 		return
 	}
@@ -241,12 +266,15 @@ func (t *Transcript) Append(r Row) {
 // no more than ChurnWindow before it. It looks back only as far as the
 // window reaches, so the search is bounded by how busy the channel
 // is, not by the cap. A row from the user in between ends the search:
-// collapsing then would show them leaving before they spoke. -1 when
-// there is none.
+// collapsing then would show them leaving before they spoke. The
+// Unread divider is skipped, since its At is when the reader looked
+// away, not when it arrived. -1 when there is none.
 func (t Transcript) churned(r Row) int {
 	for i := len(t.rows) - 1; i >= 0; i-- {
 		prev := t.rows[i]
 		switch {
+		case prev.Kind == Unread:
+			continue
 		case r.At.Sub(prev.At) > ChurnWindow:
 			return -1
 		case prev.Username != r.Username:
@@ -462,31 +490,37 @@ func (t Transcript) stamp(r Row) string {
 	return r.At.Local().Format("15:04")
 }
 
-// divider draws label as a faint rule filling the rest of the line
-// after prefix, so a reconnect reads as a break in the transcript
-// rather than as one more event. Too narrow a viewport keeps the
-// label whole and lets it wrap.
-func (t Transcript) divider(prefix, label string) string {
+// divider draws label as a rule filling the rest of the line after
+// prefix, so a reconnect or the unread mark reads as a break in the
+// transcript rather than as one more event. Too narrow a viewport
+// keeps the label whole and lets it wrap.
+func (t Transcript) divider(prefix, label string, st lipgloss.Style) string {
 	line := "── " + label + " "
 	fill := t.vp.Width() - lipgloss.Width(prefix) - lipgloss.Width(line)
 	line += strings.Repeat("─", max(fill, 2))
-	return t.st.event.Render(line)
+	return st.Render(line)
 }
 
-// rule is the divider label for Gap and Reconnected, and false for any
-// other kind.
-func (t Transcript) rule(r Row) (string, bool) {
+// rule is the divider label and style for Gap, Reconnected and Unread,
+// and false for any other kind. A divider naming a time drops it when
+// the time column already shows At.
+func (t Transcript) rule(r Row) (string, lipgloss.Style, bool) {
+	at := ""
+	if !t.opts.ShowTimes {
+		at = " " + r.At.Local().Format("15:04")
+	}
 	switch r.Kind {
 	case Gap:
-		return "reconnected · older messages missing", true
+		return "reconnected · older messages missing", t.st.event, true
 	case Reconnected:
-		label := "reconnected"
-		if !t.opts.ShowTimes {
-			label += " " + r.At.Local().Format("15:04")
+		return "reconnected" + at, t.st.event, true
+	case Unread:
+		if at == "" {
+			return "new", t.st.unread, true
 		}
-		return label, true
+		return "new since" + at, t.st.unread, true
 	}
-	return "", false
+	return "", lipgloss.Style{}, false
 }
 
 // event is the styled text of a row with no speaker, or false for a
@@ -544,8 +578,8 @@ func (t Transcript) drawInline(r Row) string {
 	if s := t.stamp(r); s != "" {
 		prefix = t.st.time.Render(s) + " "
 	}
-	if label, ok := t.rule(r); ok {
-		return prefix + t.divider(prefix, label)
+	if label, st, ok := t.rule(r); ok {
+		return prefix + t.divider(prefix, label, st)
 	}
 	if text, ok := t.event(r); ok {
 		return prefix + text
@@ -595,8 +629,8 @@ func (t Transcript) drawWide(i int) []string {
 	blank := bar + strings.Repeat(" ", lipgloss.Width(lead)-1)
 	width := t.vp.Width()
 
-	if label, ok := t.rule(r); ok {
-		return []string{lead + t.divider(lead, label)}
+	if label, st, ok := t.rule(r); ok {
+		return []string{lead + t.divider(lead, label, st)}
 	}
 	if r.Kind == JoinedLeft {
 		text, _ := t.event(r)

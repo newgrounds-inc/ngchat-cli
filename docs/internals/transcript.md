@@ -18,6 +18,12 @@ hidden rather than a placeholder that was rendered once.
 `Roster` exists because the `/who` listing carries its own dimming for
 away users and must not be wrapped in the event style on top.
 
+`Unread` is the divider the UI places where the reader stopped
+reading. The transcript holds at most one: appending another deletes
+the old one and rebuilds the line table around the anchor, once per
+away spell rather than per message. Its `At` is when the reader looked
+away, not when it arrived, so the churn look-back below skips it.
+
 `Joined` and `Left` carry the user in `Username`, not as text, so a
 `Left` within `ChurnWindow` (10 s) of the same user's `Joined` can
 turn that row into `JoinedLeft` instead of adding one. The look-back

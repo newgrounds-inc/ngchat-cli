@@ -112,6 +112,15 @@ up stops following; `end`, typing, or sending resumes it. While not
 following, the help row becomes the "more messages below" control.
 _Avoid_: auto-scroll, tailing
 
+**Away**:
+The reader is not reading the newest rows: the terminal window lost
+focus, or they are not following. An *away spell* runs from leaving to
+coming back; messages from others during it are *unread* and counted
+in the window title and the banner, and the first one is preceded by
+the *unread divider*, which stays until the next spell moves it.
+_Avoid_: idle, inactive (the server's `away` status is something else:
+a user's own announcement to the channel)
+
 **Theme**:
 A named palette of *roles* (base, primary, secondary, accent, neutral,
 info, success, warning, error, username), the same roles the web

@@ -60,7 +60,8 @@ const signedOutHint = "signed out (password changed, or logged out); " +
 	"run `ngchat login`"
 
 func main() {
-	quiet := flag.Bool("quiet", false, "no terminal bell on mentions and DMs")
+	quiet := flag.Bool("quiet", false,
+		"no terminal bell or desktop notification on mentions and DMs")
 	debug := flag.Bool("debug", false,
 		"write redacted frames and state changes to the debug log")
 	noSplash := flag.Bool("no-splash", false,

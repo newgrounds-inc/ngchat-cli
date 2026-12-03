@@ -119,7 +119,8 @@ type completionState struct {
 type Options struct {
 	// Channel is the name shown in the status bar and placeholder.
 	Channel string
-	// Quiet suppresses the terminal bell on mentions and DMs.
+	// Quiet suppresses the terminal bell and the desktop notification
+	// on mentions and DMs.
 	Quiet bool
 	// Theme colors the screen; the zero value means theme.Default().
 	Theme theme.Theme
@@ -151,6 +152,25 @@ type Model struct {
 	channel string
 	quiet   bool
 	bell    io.Writer // where the BEL byte goes; the terminal in production
+
+	// focused is false between a tea.BlurMsg and the next FocusMsg. It
+	// starts true, so a terminal that never reports focus keeps the
+	// behavior from before focus was tracked: no title counts, no
+	// desktop notifications.
+	focused bool
+	// awaySince is when the reader stopped reading (blurred, or scrolled
+	// off the bottom), zero while they are reading. syncAway keeps it.
+	awaySince time.Time
+	// marked is set once this away spell's Unread divider is in, so a
+	// spell gets one, placed before the first message it missed.
+	marked bool
+	// unread and mentions count live messages from others that arrived
+	// while away, for the banner and the window title; returning clears
+	// both.
+	unread, mentions int
+	// alerts are desktop notifications pushMessage queued; Update sends
+	// them as terminal output so they never land inside a frame.
+	alerts []string
 
 	// completion is the open completion list, nil when closed.
 	completion *completionState
@@ -223,6 +243,7 @@ func New(chat *client.Client, opts Options) Model {
 		channel: opts.Channel,
 		quiet:   opts.Quiet,
 		bell:    os.Stdout,
+		focused: true,
 		input:   input,
 		typing:  map[string]typingState{},
 		users:   map[int64]protocol.ServerSubscribedFrameUserListItem{},
@@ -294,9 +315,24 @@ func (m Model) Init() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// Update implements tea.Model.
+// Update implements tea.Model. Whether the reader is away is settled
+// after every message, since keys, focus and resizes can all change it.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	m, cmd := m.update(msg)
+	m.syncAway()
+	return m, cmd
+}
+
+func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case tea.FocusMsg:
+		m.focused = true
+		return m, nil
+
+	case tea.BlurMsg:
+		m.focused = false
+		return m, nil
+
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		m.layout(msg.Width, msg.Height)
@@ -441,9 +477,43 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// the screen and let main print the one useful line.
 			return m, tea.Quit
 		}
-		return m, waitEvent(m.chat.Events())
+		return m, tea.Batch(append(m.flushAlerts(), waitEvent(m.chat.Events()))...)
 	}
 	return m, nil
+}
+
+// flushAlerts turns the queued desktop notifications into commands that
+// write OSC 9 through the renderer, and empties the queue. OSC 9 rather
+// than 777: iTerm2, WezTerm and Ghostty read it (foot and urxvt only
+// 777), and sending both would notify twice where both are read.
+func (m *Model) flushAlerts() []tea.Cmd {
+	cmds := make([]tea.Cmd, 0, len(m.alerts)+1)
+	for _, text := range m.alerts {
+		cmds = append(cmds, tea.Raw(xansi.Notify(text)))
+	}
+	m.alerts = nil
+	return cmds
+}
+
+// away reports whether the reader is not reading the newest rows:
+// another window has focus, or they scrolled up.
+func (m Model) away() bool {
+	return !m.focused || !m.tr.Following()
+}
+
+// syncAway starts an away spell when the reader leaves and ends it,
+// clearing the counts, when they are back. The Unread divider is not
+// placed here but by the first message the spell misses, so looking
+// away while nothing is said leaves no mark.
+func (m *Model) syncAway() {
+	switch away := m.away(); {
+	case away && m.awaySince.IsZero():
+		m.awaySince = time.Now()
+		m.marked = false
+	case !away && !m.awaySince.IsZero():
+		m.awaySince = time.Time{}
+		m.unread, m.mentions = 0, 0
+	}
 }
 
 // fitSplash sizes the wordmark to the terminal, leaving room for the
@@ -726,7 +796,10 @@ func stamp(serverTime int64) time.Time {
 
 // pushMessage classifies a wire message into a transcript row. A message
 // addressed to self is highlighted; a live one also rings the bell, while
-// a backfilled one does not, since it is old news every reconnect.
+// a backfilled one does not, since it is old news every reconnect. A
+// live one from someone else that arrives while the reader is away is
+// counted, the first of the spell is preceded by the Unread divider,
+// and a mention while blurred queues a desktop notification.
 func (m *Model) pushMessage(msg protocol.Message, backfill bool) {
 	kind := transcript.Chat
 	switch msg.Name {
@@ -744,6 +817,19 @@ func (m *Model) pushMessage(msg protocol.Message, backfill bool) {
 	if mention && !backfill && !m.quiet {
 		_, _ = io.WriteString(m.bell, "\a")
 	}
+	if !backfill && !m.awaySince.IsZero() && !strings.EqualFold(msg.Username, m.self) {
+		if !m.marked {
+			m.tr.Append(transcript.Row{Kind: transcript.Unread, At: m.awaySince})
+			m.marked = true
+		}
+		m.unread++
+		if mention {
+			m.mentions++
+			if !m.focused && !m.quiet {
+				m.alerts = append(m.alerts, alertText(msg))
+			}
+		}
+	}
 	m.tr.Append(transcript.Row{
 		Kind:     kind,
 		Username: msg.Username,
@@ -754,6 +840,30 @@ func (m *Model) pushMessage(msg protocol.Message, backfill bool) {
 		Mention:  mention,
 		At:       stamp(msg.ServerTime),
 	})
+}
+
+// maxAlert bounds a desktop notification's text in cells: the
+// notification is a nudge to come back, not a place to read the message.
+const maxAlert = 200
+
+// alertText is a mention's desktop notification: the speaker and the
+// message as one plain line. Both are network text bound for an escape
+// sequence, so the ANSI the HTML renderer adds is stripped and what is
+// left goes through render.Line, which drops the control characters
+// that could end the sequence early. A spoiler's text is never sent:
+// the transcript hides it until the reader asks, and the notification
+// outlives the screen in the system's notification center.
+func alertText(msg protocol.Message) string {
+	who := render.Line(msg.Username)
+	if msg.Name == "directMessage" {
+		who = "[DM] " + who
+	}
+	body := "spoiler"
+	if !msg.IsSpoiler {
+		body = render.Line(xansi.Strip(render.Text(msg.Message)))
+	}
+	text := who + ": " + body
+	return xansi.Truncate(text, maxAlert, "…")
 }
 
 // addressedToMe reports whether a message is a DM to self or names self
@@ -1185,12 +1295,28 @@ func (m *Model) acceptCompletion() {
 	}
 }
 
-// View implements tea.Model. The alt screen is declared here rather
-// than as a program option: that is how v2 owns terminal modes.
+// View implements tea.Model. The alt screen, focus reporting and the
+// window title are declared here rather than as program options: that
+// is how v2 owns terminal modes.
 func (m Model) View() tea.View {
 	v := tea.NewView(m.content())
 	v.AltScreen = true
+	v.ReportFocus = true
+	v.WindowTitle = m.title()
 	return v
+}
+
+// title is the window title: the channel, or while there is unread
+// chat the count in front, so a background tab shows it. Mentions
+// outrank plain unread, since they are why the reader would come back.
+func (m Model) title() string {
+	switch {
+	case m.mentions > 0:
+		return fmt.Sprintf("(@%d) ngchat", m.mentions)
+	case m.unread > 0:
+		return fmt.Sprintf("(%d) ngchat", m.unread)
+	}
+	return "ngchat · #" + render.Line(m.channel)
 }
 
 // content draws the whole screen: status bar, transcript, input, help.
@@ -1225,8 +1351,9 @@ func (m Model) content() string {
 
 // helpLine is the bottom row: the key hints, or, while the reader is
 // scrolled up, the web client's "more messages below" control in
-// their place. It takes the help row rather than a row of its own or
-// the transcript's last line so that scrolling neither resizes the
+// their place, counting what arrived since they scrolled away. It
+// takes the help row rather than a row of its own or the transcript's
+// last line so that scrolling neither resizes the
 // viewport under the reader nor covers a line they paged to. Drawn in
 // the status style so it stands out from the faint hints and keeps
 // its Reverse under NO_COLOR. Truncated like the status bar: a narrow
@@ -1235,12 +1362,26 @@ func (m Model) content() string {
 func (m Model) helpLine() string {
 	w := max(0, m.width)
 	if !m.tr.Following() {
-		banner := xansi.Truncate(" ↓ more messages below · end to jump", w, "…")
+		banner := xansi.Truncate(" ↓ "+m.newBelow()+" · end to jump", w, "…")
 		return m.st.status.Width(w).Render(banner)
 	}
 	return m.st.help.Render(xansi.Truncate(
 		" enter send · tab complete · /who · pgup/pgdn scroll · "+
 			"ctrl+s spoilers · ctrl+t times · ctrl+c quit", w, "…"))
+}
+
+// newBelow is the banner's account of what is below the screen: the
+// unread and mention counts, or, with nothing new since scrolling away,
+// only that there is more.
+func (m Model) newBelow() string {
+	if m.unread == 0 {
+		return "more messages below"
+	}
+	s := fmt.Sprintf("%d new", m.unread)
+	if m.mentions > 0 {
+		s += fmt.Sprintf(" · %d %s", m.mentions, plural(m.mentions, "mention", "mentions"))
+	}
+	return s
 }
 
 // completionView draws the open completion list: a header row of key

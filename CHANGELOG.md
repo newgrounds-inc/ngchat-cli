@@ -58,6 +58,12 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A one-line notice under the history when a newer release is out,
   checked against GitHub at most once a day and never downloaded;
   `NGCHAT_NO_UPDATE_CHECK=1` turns it off (ADR 0011).
+- Away from the chat: the window title shows the channel, then the
+  unread or mention count while scrolled up or in another window; a
+  `new since` divider marks where reading stopped; the scrolled-up
+  banner counts new messages and mentions; and a mention or DM while
+  in another window sends a desktop notification (OSC 9), which
+  `-quiet` drops with the bell ([#19]).
 
 ### Changed
 
@@ -164,3 +170,4 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 [0.1.0]: https://github.com/newgrounds-inc/ngchat-cli/releases/tag/v0.1.0
 [#1]: https://github.com/newgrounds-inc/ngchat-cli/issues/1
 [#13]: https://github.com/newgrounds-inc/ngchat-cli/issues/13
+[#19]: https://github.com/newgrounds-inc/ngchat-cli/issues/19

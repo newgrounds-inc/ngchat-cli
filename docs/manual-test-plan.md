@@ -171,8 +171,16 @@ screen or a reconnect loop.
 - [ ] `pgup`/`pgdn` scroll the transcript; new messages while scrolled
       up do not yank the view.
 - [ ] Scrolled up, the help row reads `↓ more messages below · end to
-      jump`; `end` returns to the bottom and the hints come back.
+      jump`, then `↓ 2 new · 1 mention · end to jump` as messages
+      arrive; `end` returns to the bottom and the hints come back.
       Typing a character, or sending, also returns to the bottom.
+- [ ] The window title reads `ngchat · #general`. Switch to another
+      window, have the other client post twice: the title reads
+      `(2) ngchat`, then `(@1) ngchat` after a mention, and a desktop
+      notification shows the mention (iTerm2, WezTerm, Ghostty;
+      `-quiet` sends none). Back in the window, the title resets and a
+      `── new since HH:MM ──` divider sits above the first missed
+      message.
 - [ ] Scrolled up next to a spoiler, `ctrl+s` and `ctrl+t` keep the
       same row at the top of the screen (rows above grow or shrink; the
       view does not jump to the bottom).
