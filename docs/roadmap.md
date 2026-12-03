@@ -59,10 +59,11 @@ order worth taking them:
 
 - **Fold the composer out of `Model`** (strong). Twenty methods and
   five fields exist only because the completion list's state is split
-  between `completionState`, the textinput and `Model.height`;
-  `clampWindow`'s doc comment lists every caller that must reclamp. A
-  composer that owns the textinput, the engine and the open list takes
-  a key and a spare-row count. ADR 0006's pure engine is untouched.
+  between `completionState`, the draft and `Model.height`;
+  `clampWindow`'s doc comment lists every caller that must reclamp.
+  `composer` (the wrapping draft and its recall) is the start: once it
+  also owns the engine and the open list, it takes a key and a
+  spare-row count. ADR 0006's pure engine is untouched.
 - **`client.Event` as a closed set** (worth exploring). Today it is
   `{Msg any, State, Gap, Backfill, Err}` with the co-occurrence rules
   in comments; `ui.handleEvent` and `cmd/smoke` each re-do the same

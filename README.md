@@ -108,6 +108,7 @@ Press `f1`, or type `/keys`, for this list in the app:
 | `↑` / `↓` | scroll a line (so does the mouse wheel, in terminals that send it as arrows) |
 | `end` | jump to the newest message |
 | `home` | jump to the oldest, on an empty line |
+| `ctrl+p` / `ctrl+n` | recall earlier messages you sent, and back |
 | `ctrl+s` | reveal or hide spoilers |
 | `ctrl+t` | show or hide timestamps |
 | `ctrl+c` | quit (so do `ctrl+d` on an empty line and `/quit`) |

@@ -199,6 +199,13 @@ screen or a reconnect loop.
       log`.
 - [ ] `home` on an empty line jumps to the oldest message; with a draft
       it moves the cursor to the start of the line.
+- [ ] A long draft wraps at word boundaries, growing to 5 rows and
+      then scrolling inside them; the transcript shrinks to make room
+      and grows back on send. A multi-line paste arrives as one line.
+- [ ] Past 4500 characters the help row ends in a `4500/5000`
+      counter, reversed at the limit.
+- [ ] Send two messages, type a draft, then `ctrl+p` twice shows them
+      newest first; `ctrl+n` walks back to the untouched draft.
 - [ ] At 60 columns the help row ends `/keys · ctrl+c quit` with no
       cut word,
       and the status bar names you after the connection state.

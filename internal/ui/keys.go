@@ -22,6 +22,7 @@ var Keys = []Key{
 	{"up/down", "scroll a line (the mouse wheel, where it sends arrows)"},
 	{"end", "jump to the newest message"},
 	{"home", "jump to the oldest, on an empty line"},
+	{"ctrl+p/ctrl+n", "recall earlier messages you sent, and back"},
 	{"ctrl+s", "reveal or hide spoilers"},
 	{"ctrl+t", "show or hide timestamps"},
 	{"/who", "list who is in the channel"},

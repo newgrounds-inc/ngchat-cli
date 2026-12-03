@@ -43,6 +43,34 @@ hangs under its own column. A card already at the bottom is not
 appended again, so a held `f1` does not stack copies. The completion
 list's keys are left out: its header names them while it is open.
 
+## Composer
+
+The draft is `composer` (`composer.go`): a bubbles textarea held to
+one logical line, so a long message wraps over up to `composerRows`
+rows instead of scrolling sideways, and scrolls inside them past
+that. Nothing inserts a newline: enter is the model's send, the
+textarea's newline binding is off, and a paste's line breaks fold to
+spaces. With one line its column is a rune index, which `Position`
+and `SetCursor` hand to completion as the textinput's did. `layout`
+caps the rows so the transcript keeps 3; `Update` resizes the
+transcript whenever the draft's height changed, from whatever path
+set it (typing, a splice, recall, a send).
+
+The textarea is not a value type: its rows and viewport are shared
+between `Model` copies. Bubble Tea's loop never reuses an old copy,
+but a test that branches from one model must not read it after.
+
+Within 500 of the limit `helpLine` puts the counter at the right end
+of the help row, over the hints or the banner, reversed at the limit.
+
+`ctrl+p`/`ctrl+n` walk what was sent (`recall`), newest first, like a
+shell; not up/down on an empty draft, which are the mouse wheel. The
+walk edits a scratch copy with the draft at its end, so an edit to a
+recalled message survives walking past it and the draft is always
+there to come back to; a send ends the walk and records the line,
+local `/who` and `/keys` included, unless it repeats the last one.
+History is the run's only, never written to disk.
+
 ## Leaving
 
 `ctrl+c`, `ctrl+d` on an empty draft, and a local `/quit` (`isQuit`)

@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -55,8 +56,9 @@ const (
 // styled by internal/transcript from the same theme.
 type styles struct {
 	status, event, help, away, pick lipgloss.Style
-	// input styles the message input and the login form's field.
-	input textinput.Styles
+	// input styles the login form's field; composer, the message draft.
+	input    textinput.Styles
+	composer textarea.Styles
 }
 
 // newStyles maps theme roles onto the chrome. The status bar carries
@@ -78,7 +80,8 @@ func newStyles(t theme.Theme) styles {
 		// so the attribute survives where the color does not.
 		pick: lipgloss.NewStyle().Reverse(true).
 			Foreground(t.Primary).Background(t.PrimaryContent),
-		input: inputStyles(t),
+		input:    inputStyles(t),
+		composer: composerStyles(t),
 	}
 }
 
@@ -251,7 +254,9 @@ type Model struct {
 	updateNotice string
 	checkUpdate  func() string
 
-	input textinput.Model
+	input composer
+	// sent is what ctrl+p and ctrl+n walk back through.
+	sent recall
 	// ready is set by the first WindowSizeMsg; until then there is no
 	// layout to draw.
 	ready bool
@@ -284,16 +289,12 @@ type Model struct {
 
 // New builds the UI over a running chat client.
 func New(chat *client.Client, opts Options) Model {
-	input := textinput.New()
-	input.Placeholder = "message #" + opts.Channel +
-		" · / commands · @ names · : emoji"
-	input.CharLimit = maxMessageLength
-	input.Focus()
 	th := opts.Theme
 	if th.Name == "" {
 		th = theme.Default()
 	}
-	input.SetStyles(inputStyles(th))
+	input := newComposer("message #"+opts.Channel+
+		" · / commands · @ names · : emoji", composerStyles(th))
 	m := Model{
 		chat:    chat,
 		channel: opts.Channel,
@@ -396,7 +397,7 @@ func (m Model) Init() tea.Cmd {
 // Transcript.SetTheme).
 func (m *Model) setTheme(t theme.Theme) {
 	m.st = newStyles(t)
-	m.input.SetStyles(m.st.input)
+	m.input.SetStyles(m.st.composer)
 	if m.door != nil {
 		m.door.input.SetStyles(m.st.input)
 	}
@@ -412,6 +413,11 @@ func (m *Model) setTheme(t theme.Theme) {
 // after every message, since keys, focus and resizes can all change it.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m, cmd := m.update(msg)
+	// The draft grows and shrinks as it wraps, from any path that sets
+	// it; the transcript gives up or takes back the rows here, once.
+	if m.ready && m.tr.Height() != m.viewportHeight() {
+		m.relayout()
+	}
 	m.syncAway()
 	return m, cmd
 }
@@ -493,7 +499,7 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 			return m, tea.Quit
 		case "ctrl+d":
 			// EOF on an empty line, as in a shell. With a draft it keeps
-			// its textinput meaning (delete forward), so a stray press
+			// its editing meaning (delete forward), so a stray press
 			// mid-message never throws the message away.
 			if m.input.Value() == "" {
 				return m, tea.Quit
@@ -501,7 +507,7 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		case "tab", "shift+tab":
 			// Reaching here means no completion is open (an open one is
 			// handled above), and tab carries no printable Text, so the
-			// textinput would insert nothing — but SendTyping still
+			// draft would take nothing — but SendTyping still
 			// fired for it. Consume it as a true no-op instead.
 			return m, nil
 		case "ctrl+s":
@@ -516,6 +522,19 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 			return m, nil
 		case "f1":
 			m.pushKeys()
+			return m, nil
+		case "ctrl+p", "ctrl+n":
+			// Not up/down on an empty draft, as some clients do: there
+			// the arrows are the mouse wheel, and recall would hijack
+			// scrolling back.
+			delta := -1
+			if msg.String() == "ctrl+n" {
+				delta = 1
+			}
+			if text, ok := m.sent.walk(m.input.Value(), delta); ok {
+				m.input.SetValue(text)
+				m.recompute()
+			}
 			return m, nil
 		case "pgup":
 			m.tr.PageUp()
@@ -536,7 +555,7 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		case "end":
 			// The jump the "more messages below" banner advertises.
 			// At the bottom already there is nothing to jump to, so the
-			// key keeps its textinput meaning (cursor to end of line).
+			// key keeps its editing meaning (cursor to end of line).
 			if !m.tr.Following() {
 				m.tr.Follow()
 				return m, nil
@@ -558,12 +577,14 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 				return m, tea.Quit
 			}
 			if isWho(text) {
+				m.sent.add(text)
 				m.pushWho()
 				m.input.Reset()
 				m.recompute()
 				return m, nil
 			}
 			if isKeys(text) {
+				m.sent.add(text)
 				m.pushKeys()
 				m.input.Reset()
 				m.recompute()
@@ -577,6 +598,7 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 				m.pushError("send failed: " + err.Error())
 				return m, nil
 			}
+			m.sent.add(text)
 			m.input.Reset()
 			// Sending resumes following, as on the web: the reply is
 			// about to land at the bottom and the sender wants to see it.
@@ -588,7 +610,7 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 
 	case tea.PasteMsg:
 		// Bracketed paste arrives as one message, not keypresses. The
-		// textinput collapses its newlines to spaces, so a multi-line
+		// composer folds its newlines to spaces, so a multi-line
 		// paste stays one draft and never sends on its own. Unlike a
 		// key, a paste during the splash is kept: it is content.
 		if d := m.door; d != nil {
@@ -602,7 +624,7 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		if m.splash != nil {
 			m.endSplash()
 		}
-		// The textinput would cut an oversized paste to fit CharLimit
+		// The composer would cut an oversized paste to fit CharLimit
 		// without a word, leaving a draft the user did not write, so
 		// refuse it as the completion path does. The raw rune count is
 		// an upper bound on what the sanitizer would insert.
@@ -716,7 +738,7 @@ func (m *Model) endSplash() {
 	m.tr.Follow()
 }
 
-// edit hands a keypress or paste to the textinput and does what any
+// edit hands a keypress or paste to the composer and does what any
 // change to the draft implies: follow the conversation, announce
 // typing, and recompute the completion list.
 func (m *Model) edit(msg tea.Msg) tea.Cmd {
@@ -1092,8 +1114,10 @@ func (m *Model) addressedToMe(msg protocol.Message) bool {
 func (m *Model) layout(w, h int) {
 	m.width, m.height = w, h
 	m.ready = true
+	// The draft is sized first: its height is part of the transcript's.
+	// It keeps the transcript the same 3-row floor the list does.
+	m.input.fit(w, min(composerRows, h-2-3))
 	m.tr.Resize(w, m.viewportHeight())
-	m.input.SetWidth(max(10, w-4))
 	// A resize can change listRows (more or fewer rows to spare) without
 	// the candidate count changing, which is exactly the case
 	// cycleCompletion's own window math never had to handle before: top
@@ -1104,27 +1128,34 @@ func (m *Model) layout(w, h int) {
 }
 
 // viewportHeight is the transcript's row count for the model's current
-// height: the fixed chrome (status, input, help) plus whatever the
+// height: the chrome (status, the draft's rows, help) plus whatever the
 // open completion list currently reserves. Shared by layout and
 // relayout so the two never drift into computing it differently.
 func (m Model) viewportHeight() int {
-	const chrome = 1 + 1 + 1 // status + input + help
-	return max(1, m.height-chrome-m.listHeight())
+	return max(1, m.height-m.chrome()-m.listHeight())
 }
 
-// relayout resizes the transcript for the current completion state.
-// Only the height changes, which the transcript handles without
-// re-wrapping or losing the reader's place.
+// chrome is the rows around the transcript before any completion list:
+// the status bar, the draft as tall as it has wrapped, and help.
+func (m Model) chrome() int {
+	return 1 + m.input.Height() + 1
+}
+
+// relayout resizes the transcript for the current completion state
+// and draft height. Only the height changes, which the transcript
+// handles without re-wrapping or losing the reader's place. A draft
+// that grew can leave the list fewer rows, so its window is reclamped.
 func (m *Model) relayout() {
 	if !m.ready {
 		return
 	}
+	m.clampWindow()
 	m.tr.Resize(m.width, m.viewportHeight())
 }
 
 // listRows is how many candidate rows the open completion list gets.
-// budget is the room left for a list at all once the fixed chrome
-// (status, input, help) and a 3-row floor for the transcript are taken
+// budget is the room left for a list at all once the chrome (status,
+// the draft, help) and a 3-row floor for the transcript are taken
 // out; below 3 there is not enough to spare and no list is drawn at
 // all (no-list mode — see noList), however few candidates there are.
 // At or above it, the list still takes at most 5 rows and never more
@@ -1133,7 +1164,7 @@ func (m Model) listRows() int {
 	if m.completion == nil {
 		return 0
 	}
-	budget := m.height - 3 - 3
+	budget := m.height - m.chrome() - 3
 	if budget < 3 {
 		return 0
 	}
@@ -1170,7 +1201,8 @@ func (m Model) noList() bool {
 // top is clamped into [0, len(candidates)-rows], then nudged so index
 // still falls inside [top, top+rows); with no list open, or no room
 // for one, top is reset to 0 since it means nothing. Called from
-// layout (after a resize) and cycleCompletion (after every move);
+// layout (after a resize), relayout (after the draft or the list
+// changed height) and cycleCompletion (after every move);
 // completionView never calls it — drawing the list must stay
 // read-only, and every path that can invalidate top already reclamps
 // it before a draw could see it.
@@ -1200,7 +1232,7 @@ func (m *Model) clampWindow() {
 	}
 }
 
-// byteOffset converts a rune index (what textinput.Position returns)
+// byteOffset converts a rune index (what composer.Position returns)
 // to a byte offset into s (what complete.Engine and Source consume).
 func byteOffset(s string, runeIdx int) int {
 	runes := []rune(s)
@@ -1213,7 +1245,7 @@ func byteOffset(s string, runeIdx int) int {
 }
 
 // runeOffset converts a byte offset into s to a rune index (what
-// textinput.SetCursor consumes). byteIdx is expected to fall on a rune
+// composer.SetCursor consumes). byteIdx is expected to fall on a rune
 // boundary, which every offset this package produces does: they come
 // from len() of whole inserted strings, never a raw cursor guess.
 func runeOffset(s string, byteIdx int) int {
@@ -1411,7 +1443,7 @@ func (m *Model) spliceValue(start, end int, text string) {
 
 // spliceExceedsLimit reports whether replacing value[start:end] (byte
 // offsets) with text would leave more runes than the input's CharLimit
-// allows (CharLimit <= 0 means unlimited). textinput.SetValue enforces
+// allows (CharLimit <= 0 means unlimited). The composer's SetValue enforces
 // the limit itself, but silently, by truncating the *end* of the
 // result — which throws away characters the user typed rather than the
 // completion that caused the overflow, so callers must check first and
@@ -1564,14 +1596,30 @@ func (m Model) content() string {
 // the status style so it stands out from the faint hints and keeps
 // its Reverse under NO_COLOR. Truncated like the status bar: a narrow
 // terminal would otherwise wrap it into a second line and throw off
-// every row count above it.
+// every row count above it. A draft near the limit puts its counter at
+// the right end, in front of either, reversed once the limit is hit.
 func (m Model) helpLine() string {
+	count := m.input.counter()
 	w := max(0, m.width)
+	if count != "" {
+		w = max(0, w-xansi.StringWidth(count)-2)
+	}
+	var line string
 	if !m.tr.Following() {
 		banner := xansi.Truncate(" ↓ "+m.newBelow()+" · end to jump", w, "…")
-		return m.st.status.Width(w).Render(banner)
+		line = m.st.status.Width(w).Render(banner)
+	} else {
+		line = m.st.help.Render(fitHints(hints, w))
 	}
-	return m.st.help.Render(fitHints(hints, w))
+	if count == "" {
+		return line
+	}
+	line += strings.Repeat(" ", max(0, w-xansi.StringWidth(line)))
+	st := m.st.help
+	if utf8.RuneCountInString(m.input.Value()) >= m.input.CharLimit {
+		st = m.st.pick
+	}
+	return xansi.Truncate(line+st.Render(" "+count+" "), max(0, m.width), "")
 }
 
 // hint is one entry of the help row. keep ranks what survives a narrow

@@ -2205,17 +2205,19 @@ func TestKeyCard(t *testing.T) {
 				last.Text != cardText() {
 				t.Fatalf("last row = %+v, want the key card", last)
 			}
-			if n := len(rows(tc.do(m))); n != len(all) {
-				t.Errorf("asking again added %d rows, want none", n-len(all))
-			}
-			if len(conn.sent) != 0 {
-				t.Errorf("sent = %q, want nothing: the card is local", conn.sent)
-			}
 			if m.input.Value() != "" {
 				t.Errorf("draft = %q, want it cleared", m.input.Value())
 			}
 			if !m.tr.Following() {
 				t.Error("the card landed below a scrolled-up reader")
+			}
+			// Last: the composer's textarea shares its buffer between
+			// Model copies, so m is not read again after this branch.
+			if n := len(rows(tc.do(m))); n != len(all) {
+				t.Errorf("asking again added %d rows, want none", n-len(all))
+			}
+			if len(conn.sent) != 0 {
+				t.Errorf("sent = %q, want nothing: the card is local", conn.sent)
 			}
 		})
 	}
