@@ -551,6 +551,8 @@ usage:
 flags:
 `)
 	flag.PrintDefaults()
+	fmt.Fprintf(os.Stderr, "\nkeys in chat (f1 or /keys shows them there too):\n%s\n",
+		ui.KeyCard("  "))
 	fmt.Fprintf(os.Stderr, `
 environment:
   NGCHAT_WS_URL           chat WebSocket URL (default %s)

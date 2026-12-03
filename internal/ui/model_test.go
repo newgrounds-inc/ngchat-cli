@@ -783,17 +783,18 @@ func TestHomeJumpsToOldest(t *testing.T) {
 }
 
 // TestHelpRowDropsWholeHints: a narrow terminal loses the lowest-ranked
-// hints whole, so quitting is the last one standing, never half a word.
+// hints whole, so quitting is the last one standing, never half a word,
+// and the key card that names the dropped ones outlasts the rest.
 func TestHelpRowDropsWholeHints(t *testing.T) {
 	tests := []struct {
 		width int
 		want  string
 	}{
 		{200, " enter send · tab complete · /who · pgup/pgdn scroll · " +
-			"ctrl+s spoilers · ctrl+t times · ctrl+c quit"},
-		{80, " enter send · tab complete · /who · pgup/pgdn scroll · ctrl+c quit"},
-		{60, " enter send · tab complete · pgup/pgdn scroll · ctrl+c quit"},
-		{30, " enter send · ctrl+c quit"},
+			"ctrl+s spoilers · ctrl+t times · /keys · ctrl+c quit"},
+		{80, " enter send · tab complete · /who · pgup/pgdn scroll · /keys · ctrl+c quit"},
+		{60, " enter send · tab complete · /keys · ctrl+c quit"},
+		{30, " /keys · ctrl+c quit"},
 		{12, " ctrl+c quit"},
 		{8, " ctrl+c…"},
 	}
@@ -2008,16 +2009,16 @@ func TestMentionCompletionSelfComparedSanitized(t *testing.T) {
 }
 
 // TestCommandCompletionHiddenForPlainUser: nothing in the AccessAll
-// tier starts with "/k" (that prefix belongs to the mod-only /kick),
-// so a regular user typing "/k" should see no list at all.
+// tier starts with "/ki" (that prefix belongs to the mod-only /kick),
+// so a regular user typing "/ki" should see no list at all.
 func TestCommandCompletionHiddenForPlainUser(t *testing.T) {
 	m := newModel()
 	m = sized(m, 80, 24)
 	m.handleEvent(client.Event{Msg: protocol.ServerAuthenticatedFrame{}})
 
-	m = typeText(m, "/k")
+	m = typeText(m, "/ki")
 	if m.completion != nil {
-		t.Fatalf("completion for a plain user typing /k = %+v, want none open", m.completion)
+		t.Fatalf("completion for a plain user typing /ki = %+v, want none open", m.completion)
 	}
 }
 
@@ -2045,7 +2046,7 @@ func TestCommandCompletionAuthenticatedFlagsNotSwapped(t *testing.T) {
 	}
 }
 
-// TestPromotionRefreshesOpenDraft: a promotion arriving while "/k" is
+// TestPromotionRefreshesOpenDraft: a promotion arriving while "/ki" is
 // already typed shows /kick at once, not on the next keystroke. The e2e
 // renewal test raced on exactly this. A renewal that leaves the rank
 // alone must not rebuild the list and reset the highlight.
@@ -2054,14 +2055,14 @@ func TestPromotionRefreshesOpenDraft(t *testing.T) {
 	m = sized(m, 80, 24)
 	m.conn = &fakeConn{}
 	m.handleEvent(client.Event{Msg: protocol.ServerAuthenticatedFrame{}})
-	m = typeText(m, "/k")
+	m = typeText(m, "/ki")
 	if m.completion != nil {
-		t.Fatalf("a regular user's /k opened %v", candidateLabels(m))
+		t.Fatalf("a regular user's /ki opened %v", candidateLabels(m))
 	}
 
 	m.handleEvent(client.Event{Msg: protocol.ServerRevalidatedFrame{IsChatMod: true}})
 	if got, want := candidateLabels(m), []string{"/kick (k)"}; !slices.Equal(got, want) {
-		t.Fatalf("after promotion /k shows %v, want %v", got, want)
+		t.Fatalf("after promotion /ki shows %v, want %v", got, want)
 	}
 
 	m.input.SetValue("/")
@@ -2073,7 +2074,7 @@ func TestPromotionRefreshesOpenDraft(t *testing.T) {
 	}
 }
 
-// TestCommandCompletionAcceptInsertsCanonicalNameAndSends: a mod's "/k"
+// TestCommandCompletionAcceptInsertsCanonicalNameAndSends: a mod's "/ki"
 // completes to /kick alone (its only match), tab accepts the single
 // candidate outright with the cursor at the end of the inserted text,
 // and enter sends the canonical name trimmed, the same as any other
@@ -2085,9 +2086,9 @@ func TestCommandCompletionAcceptInsertsCanonicalNameAndSends(t *testing.T) {
 	m.conn = conn
 	m.handleEvent(client.Event{Msg: protocol.ServerAuthenticatedFrame{IsChatMod: true}})
 
-	m = typeText(m, "/k")
+	m = typeText(m, "/ki")
 	if got, want := candidateLabels(m), []string{"/kick (k)"}; !slices.Equal(got, want) {
-		t.Fatalf("candidates for /k as a mod = %v, want %v", got, want)
+		t.Fatalf("candidates for /ki as a mod = %v, want %v", got, want)
 	}
 	m = keyTab(m)
 	if m.completion != nil {
@@ -2169,6 +2170,74 @@ func TestCommandCompletionWhoAcceptedIsHandledLocally(t *testing.T) {
 	}
 	if len(rows(m)) != before+1 {
 		t.Fatalf("rows after /who = %d, want %d (one roster row)", len(rows(m)), before+1)
+	}
+}
+
+// TestKeyCard: F1 and a local /keys both append the key card, send
+// nothing, and bring a scrolled-up reader down to see it. /keys runs on
+// the real command source, so enter goes through the open list's
+// accept-and-run first, as typed by hand; asking again with the card
+// still at the bottom adds no second copy.
+func TestKeyCard(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		do   func(Model) Model
+	}{
+		{"f1", func(m Model) Model { return press(m, tea.KeyPressMsg{Code: tea.KeyF1}) }},
+		{"/keys", func(m Model) Model { return keyEnterC(typeText(m, "/keys")) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := sized(newModel(), 80, 24)
+			conn := &fakeConn{}
+			m.conn = conn
+			m.handleEvent(client.Event{Msg: protocol.ServerAuthenticatedFrame{Username: "me"}})
+			for i := 0; i < 60; i++ {
+				m.pushEvent(fmt.Sprint(i), 0)
+			}
+			m = press(m, tea.KeyPressMsg{Code: tea.KeyPgUp})
+			m = tc.do(m)
+			if tc.name == "/keys" && len(candidateLabels(typeText(sized(newModel(), 80, 24), "/keys"))) != 1 {
+				t.Fatal("/keys opened no command list; the accept path went untested")
+			}
+			all := rows(m)
+			last := all[len(all)-1]
+			if last.Kind != transcript.Card || last.Title != "keys" ||
+				last.Text != cardText() {
+				t.Fatalf("last row = %+v, want the key card", last)
+			}
+			if n := len(rows(tc.do(m))); n != len(all) {
+				t.Errorf("asking again added %d rows, want none", n-len(all))
+			}
+			if len(conn.sent) != 0 {
+				t.Errorf("sent = %q, want nothing: the card is local", conn.sent)
+			}
+			if m.input.Value() != "" {
+				t.Errorf("draft = %q, want it cleared", m.input.Value())
+			}
+			if !m.tr.Following() {
+				t.Error("the card landed below a scrolled-up reader")
+			}
+		})
+	}
+	if isKeys("/keys please") || isKeys("keys") {
+		t.Error("isKeys should match exactly /keys")
+	}
+}
+
+// TestKeyCardAligns: every key card line starts its description in the
+// same column, so the card reads as a table in -help and in the box.
+func TestKeyCardAligns(t *testing.T) {
+	lines := strings.Split(KeyCard("  "), "\n")
+	if len(lines) != len(Keys) {
+		t.Fatalf("%d lines, want one per key (%d)", len(lines), len(Keys))
+	}
+	col := -1
+	for i, l := range lines {
+		at := lipgloss.Width(strings.TrimSuffix(l, Keys[i].Does))
+		if !strings.HasPrefix(l, "  "+Keys[i].Press) || col != -1 && at != col {
+			t.Errorf("line %q: description at column %d, want %d", l, at, col)
+		}
+		col = at
 	}
 }
 

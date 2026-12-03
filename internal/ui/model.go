@@ -514,6 +514,9 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 			o.ShowTimes = !o.ShowTimes
 			m.tr.SetOptions(o)
 			return m, nil
+		case "f1":
+			m.pushKeys()
+			return m, nil
 		case "pgup":
 			m.tr.PageUp()
 			return m, nil
@@ -556,6 +559,12 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 			}
 			if isWho(text) {
 				m.pushWho()
+				m.input.Reset()
+				m.recompute()
+				return m, nil
+			}
+			if isKeys(text) {
+				m.pushKeys()
 				m.input.Reset()
 				m.recompute()
 				return m, nil
@@ -771,6 +780,11 @@ func (m Model) leaves() bool {
 // slash command goes to the server, which parses them.
 func isWho(text string) bool {
 	return strings.EqualFold(text, "/who")
+}
+
+// isKeys matches the local /keys, which upstream has no handler for.
+func isKeys(text string) bool {
+	return strings.EqualFold(text, "/keys")
 }
 
 // isQuit matches the local /quit. The server has no such command, so
@@ -1568,14 +1582,18 @@ type hint struct {
 }
 
 // hints are the help row in display order. Quitting outranks the rest
-// because it is the one a newcomer cannot guess; the toggles go first.
+// because it is the one a newcomer cannot guess, then the key card,
+// since it names every key a narrow row drops; the toggles go first.
+// The card is offered as /keys rather than f1, which GNOME Terminal
+// and others keep for their own help.
 var hints = []hint{
-	{"enter send", 1},
-	{"tab complete", 2},
-	{"/who", 4},
-	{"pgup/pgdn scroll", 3},
-	{"ctrl+s spoilers", 6},
-	{"ctrl+t times", 5},
+	{"enter send", 2},
+	{"tab complete", 3},
+	{"/who", 5},
+	{"pgup/pgdn scroll", 4},
+	{"ctrl+s spoilers", 7},
+	{"ctrl+t times", 6},
+	{"/keys", 1},
 	{"ctrl+c quit", 0},
 }
 
@@ -1711,6 +1729,20 @@ func (m *Model) pushWho() {
 		return
 	}
 	m.tr.Append(transcript.Row{Kind: transcript.Roster, Text: m.whoText(), At: time.Now()})
+}
+
+// pushKeys answers F1 and a local /keys with the key card, and follows
+// so a reader who asked from scrolled up sees it land. A card already
+// at the bottom is not repeated, so a held F1 does not stack copies
+// over the chat.
+func (m *Model) pushKeys() {
+	rows := m.tr.Rows()
+	if n := len(rows); n == 0 || rows[n-1].Kind != transcript.Card ||
+		rows[n-1].Title != "keys" {
+		m.tr.Append(transcript.Row{Kind: transcript.Card, Title: "keys",
+			Text: cardText(), At: time.Now()})
+	}
+	m.tr.Follow()
 }
 
 // whoText lists the roster sorted by name, mods marked with "@" and

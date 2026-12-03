@@ -70,6 +70,10 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `home` on an empty line jumps to the oldest message held, as `end`
   jumps to the newest.
 - The status bar names the account you are signed in as.
+- A key card: `f1` or a local `/keys` shows every key in a box in the
+  chat, the help row keeps `/keys` until only quitting fits, and
+  `ngchat -help` prints the same list. The README gains an
+  Accessibility section ([#23]).
 
 ### Changed
 
@@ -182,3 +186,4 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 [#1]: https://github.com/newgrounds-inc/ngchat-cli/issues/1
 [#13]: https://github.com/newgrounds-inc/ngchat-cli/issues/13
 [#19]: https://github.com/newgrounds-inc/ngchat-cli/issues/19
+[#23]: https://github.com/newgrounds-inc/ngchat-cli/issues/23

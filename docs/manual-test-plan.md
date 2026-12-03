@@ -199,7 +199,8 @@ screen or a reconnect loop.
       log`.
 - [ ] `home` on an empty line jumps to the oldest message; with a draft
       it moves the cursor to the start of the line.
-- [ ] At 60 columns the help row ends `ctrl+c quit` with no cut word,
+- [ ] At 60 columns the help row ends `/keys · ctrl+c quit` with no
+      cut word,
       and the status bar names you after the connection state.
 - [ ] MOTD renders once below the backfill on join, and is not
       repeated after a reconnect unless the server changed it.
@@ -210,7 +211,12 @@ screen or a reconnect loop.
 - [ ] `/who` + `enter` runs it on one press (the list closes and the
       roster prints); so does `/help`. `/hel` + `enter` only completes
       to `/help `.
-- [ ] `/k` as a regular user shows nothing.
+- [ ] `/k` as a regular user shows only `/keys`; `/ki` shows nothing.
+- [ ] `f1`, and `/keys` + `enter`, print the key card in a `keys` box
+      (nothing posted to the room); pressed while scrolled up, the view
+      comes down to it, and asking again adds no second card. At 60
+      columns the descriptions that wrap stay in their column.
+      `ngchat -help` lists the same keys.
 - [ ] Accepting a candidate matched by an alias (e.g. `airhorn` for
       `/ah`) inserts the full canonical name, never the alias.
 - [ ] `hi /k` (a `/` mid-line, not the first character) opens nothing.

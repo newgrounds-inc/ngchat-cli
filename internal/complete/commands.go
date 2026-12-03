@@ -34,8 +34,8 @@ type Command struct {
 }
 
 // CommandTable is the hand-ported copy of upstream's SLASH_COMMANDS
-// (32 rows) plus the CLI-local /who and /quit, reconciled by hand against
-// upstream commit b54377d7
+// (32 rows) plus the CLI-local /who, /quit and /keys, reconciled by
+// hand against upstream commit b54377d7
 // (src/client/app/chat/autocomplete/slash_commands.ts) under ADR
 // 0002's drift contract, extended to this table by
 // docs/internals/protocol.md. The table keeps upstream's own order
@@ -121,6 +121,10 @@ var CommandTable = []Command{
 	// "/quit" to the room as chat. internal/ui's isQuit catches it.
 	{Name: "/quit", Aliases: nil, Access: AccessAll,
 		Description: "leaves the chat (handled locally)"},
+	// CLI-local: the key card, which F1 also shows. internal/ui's
+	// isKeys catches it.
+	{Name: "/keys", Aliases: nil, Access: AccessAll,
+		Description: "lists the keys (handled locally)"},
 }
 
 // commandTrigger fires only when "/" is the first character of the

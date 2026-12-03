@@ -9,7 +9,8 @@ decoupled.
 The transcript is `internal/transcript` (`transcript.md`): the model
 classifies wire messages into rows (`pushMessage`, `pushEvent`,
 `pushError`, `pushWho`) and forwards the keys that read it. It never
-touches the viewport: `ctrl+s`/`ctrl+t` set options, `pgup`/`pgdown`
+touches the viewport: `f1` and a local `/keys` append the key card (a
+`Card` row) and follow, `ctrl+s`/`ctrl+t` set options, `pgup`/`pgdown`
 page, `up`/`down` move a line, `home` on an empty draft calls
 `Oldest`, and `end`, typing a character, or sending call `Follow`, as
 on the web. `home` is gated on the draft rather than on the scroll
@@ -30,7 +31,17 @@ line they paged to. It counts what arrived since they scrolled away
 (see Away). Otherwise the row is the key hints (`fitHints`), each with
 a rank: a narrow terminal drops whole hints, lowest rank first, so
 `ctrl+c quit` outlasts the rest instead of being cut first from the
-right.
+right, and `/keys` comes next, since the card names every key the
+row dropped. The hint names `/keys` rather than `f1`, which GNOME
+Terminal and others keep for their own help.
+
+The card itself is `Keys` (`keys.go`), which `ngchat -help` prints
+too, so the two cannot disagree; a key added to `update` belongs
+there. The card goes to the transcript as `press\tdoes` lines and the
+transcript aligns them, so a description that wraps in a narrow box
+hangs under its own column. A card already at the bottom is not
+appended again, so a held `f1` does not stack copies. The completion
+list's keys are left out: its header names them while it is open.
 
 ## Leaving
 

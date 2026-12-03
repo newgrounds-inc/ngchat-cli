@@ -105,9 +105,9 @@ func TestCommandsAccessFilter(t *testing.T) {
 // inserts that name, never the alias.
 func TestCommandsAliasInsertsCanonicalName(t *testing.T) {
 	mod := Commands{Viewer: viewerFunc(AccessMod)}
-	got := mod.Candidates("k")
-	if len(got) != 1 || got[0].Label != "/kick (k)" || got[0].Insert != "/kick " {
-		t.Fatalf("Candidates(\"k\") = %+v, want one /kick candidate inserting \"/kick \"", got)
+	got := mod.Candidates("ub")
+	if len(got) != 1 || got[0].Label != "/unban (ub)" || got[0].Insert != "/unban " {
+		t.Fatalf("Candidates(\"ub\") = %+v, want one /unban candidate inserting \"/unban \"", got)
 	}
 
 	got = mod.Candidates("airhorn")
@@ -236,18 +236,18 @@ func TestAccessFor(t *testing.T) {
 }
 
 // TestCommandTableSanity guards the hand-ported table itself: every
-// name is well-formed, nothing collides, and the CLI-local /who and
-// /quit made it into the table.
+// name is well-formed, nothing collides, and the CLI-local /who, /quit
+// and /keys made it into the table.
 func TestCommandTableSanity(t *testing.T) {
-	// 32 upstream rows plus the CLI-local /who and /quit; bump
+	// 32 upstream rows plus the CLI-local /who, /quit and /keys; bump
 	// deliberately when reconciling against a new upstream commit.
-	if len(CommandTable) != 34 {
-		t.Fatalf("len(CommandTable) = %d, want 34", len(CommandTable))
+	if len(CommandTable) != 35 {
+		t.Fatalf("len(CommandTable) = %d, want 35", len(CommandTable))
 	}
 
 	names := map[string]bool{}
 	aliases := map[string]bool{}
-	sawWho, sawQuit := false, false
+	sawWho, sawQuit, sawKeys := false, false, false
 	for _, cmd := range CommandTable {
 		if len(cmd.Name) == 0 || cmd.Name[0] != '/' {
 			t.Errorf("command %q does not start with /", cmd.Name)
@@ -258,6 +258,7 @@ func TestCommandTableSanity(t *testing.T) {
 		names[cmd.Name] = true
 		sawWho = sawWho || cmd.Name == "/who"
 		sawQuit = sawQuit || cmd.Name == "/quit"
+		sawKeys = sawKeys || cmd.Name == "/keys"
 		for _, a := range cmd.Aliases {
 			if aliases[a] {
 				t.Errorf("duplicate alias %q (command %q)", a, cmd.Name)
@@ -270,5 +271,8 @@ func TestCommandTableSanity(t *testing.T) {
 	}
 	if !sawWho {
 		t.Error("CommandTable is missing /who")
+	}
+	if !sawKeys {
+		t.Error("CommandTable is missing /keys")
 	}
 }
