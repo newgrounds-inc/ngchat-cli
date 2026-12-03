@@ -34,12 +34,12 @@ type Command struct {
 }
 
 // CommandTable is the hand-ported copy of upstream's SLASH_COMMANDS
-// (32 rows) plus the CLI-local /who, reconciled by hand against
+// (32 rows) plus the CLI-local /who and /quit, reconciled by hand against
 // upstream commit b54377d7
 // (src/client/app/chat/autocomplete/slash_commands.ts) under ADR
 // 0002's drift contract, extended to this table by
 // docs/internals/protocol.md. The table keeps upstream's own order
-// (already alphabetical by name), with /who appended after it, so a
+// (already alphabetical by name), with the local rows appended, so a
 // diff against upstream's SLASH_COMMANDS array is a straight read;
 // Candidates re-sorts its filtered result, so this declaration order
 // is never itself relied on for display. Access is mirrored here only
@@ -117,6 +117,10 @@ var CommandTable = []Command{
 	// isWho/whoText.
 	{Name: "/who", Aliases: nil, Access: AccessAll,
 		Description: "lists who is in the channel (handled locally)"},
+	// CLI-local too: upstream has no /quit, so sending it would post
+	// "/quit" to the room as chat. internal/ui's isQuit catches it.
+	{Name: "/quit", Aliases: nil, Access: AccessAll,
+		Description: "leaves the chat (handled locally)"},
 }
 
 // commandTrigger fires only when "/" is the first character of the

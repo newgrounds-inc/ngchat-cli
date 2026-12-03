@@ -108,8 +108,9 @@ the host is loopback, and the chat host must be on the site's domain.
 - **Keys.** `ctrl+s` reveals spoilers, `ctrl+t` toggles timestamps,
   `pgup`/`pgdn` scrolls a page and `↑`/`↓` a line (so does the mouse
   wheel, in terminals that send it as arrows in full-screen apps, such
-  as Ghostty), `end` jumps back to the newest message,
-  `ctrl+c` quits. Scrolled up while chat carries on? The help row
+  as Ghostty), `end` jumps back to the newest message and `home`
+  (on an empty line) to the oldest, and `ctrl+c`, `ctrl+d` on an empty
+  line, or `/quit` leaves. Scrolled up while chat carries on? The help row
   turns into a banner counting what arrived below (`↓ 12 new · 1
   mention · end to jump`); typing or sending follows again.
 - **Away.** The window title is `ngchat · #channel`, and turns into
@@ -127,7 +128,8 @@ the host is loopback, and the chat host must be on the site's domain.
   emoji from an embedded catalog, each row showing the glyph next to
   its shortname.
 - **Slash commands.** `/who` lists who is in the channel (mods marked
-  `@`, away users dimmed). Everything else (`/me`, `/slap`, `/dm`,
+  `@`, away users dimmed), and `/quit` leaves; both stay on your
+  machine. Everything else (`/me`, `/slap`, `/dm`,
   `/roll`, ...) goes to the server, which parses it.
 - **Mentions and DMs** are highlighted and ring the terminal bell.
   While the window is in the background they also send a desktop

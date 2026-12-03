@@ -139,7 +139,10 @@ func main() {
 		checkUpdate: os.Getenv("NGCHAT_NO_UPDATE_CHECK") == "",
 	})
 	abandoned := errors.Is(err, errAbandoned)
-	if err != nil && !abandoned {
+	switch {
+	case err == nil:
+		fmt.Println(exitLine(run.Channel, *debug))
+	case !abandoned:
 		report(err)
 	}
 	// After the error, so the path is the last line on the terminal on
@@ -310,7 +313,7 @@ func runChat(ctx context.Context, opts chatOptions) (logPath string, err error) 
 	if opts.checkUpdate && update.Eligible(version) {
 		checker := update.New(version)
 		uiOpts.UpdateNotice = func() string {
-			return updateNotice(checker.Newer(ctx, version), version)
+			return updateNotice(checker.Newer(ctx, version))
 		}
 	}
 	prog := tea.NewProgram(ui.New(nil, uiOpts),
@@ -348,15 +351,27 @@ var errAbandoned = errors.New("quit before the run started")
 const releasesURL = "https://github.com/newgrounds-inc/ngchat-cli/releases"
 
 // updateNotice phrases a newer release for the transcript, or "" when
-// there is none. It names the go install line because that is the one
-// upgrade that needs no browser.
-func updateNotice(latest, current string) string {
+// there is none. It fits one row at 80 columns: the visible text is the
+// releases page without its scheme, so a terminal without OSC 8 still
+// shows somewhere to go, and the link itself opens the release's notes.
+func updateNotice(latest string) string {
 	if latest == "" {
 		return ""
 	}
-	return fmt.Sprintf("ngchat %s is out (this is %s): %s/tag/%s, or "+
-		"go install github.com/newgrounds-inc/ngchat-cli/cmd/ngchat@%s",
-		latest, current, releasesURL, latest, latest)
+	page := strings.TrimPrefix(releasesURL, "https://")
+	return fmt.Sprintf("ngchat %s is out · %s", latest,
+		render.Hyperlink(releasesURL+"/tag/"+latest, page))
+}
+
+// exitLine is printed once the alt screen is gone after a run the user
+// ended, so the terminal says what happened and where to go next. The
+// -debug hint is left off a run that has one: its path follows.
+func exitLine(channel string, debug bool) string {
+	line := "left #" + channel + " · ngchat login/logout"
+	if !debug {
+		line += " · -debug for a log"
+	}
+	return line
 }
 
 // debugLogPath is the fixed location of the -debug log: the platform's

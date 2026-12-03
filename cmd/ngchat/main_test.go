@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	xansi "github.com/charmbracelet/x/ansi"
+
 	"github.com/newgrounds-inc/ngchat-cli/internal/auth"
 )
 
@@ -298,17 +300,39 @@ func TestBuildVersion(t *testing.T) {
 	}
 }
 
-// TestUpdateNotice: nothing newer is no line at all; a newer release
-// names both versions and the exact go install target.
+// TestUpdateNotice: nothing newer is no line at all; a newer release is
+// one short row whose visible text is the releases page and whose link
+// opens that release's notes.
 func TestUpdateNotice(t *testing.T) {
-	if got := updateNotice("", "v1.0.0"); got != "" {
+	if got := updateNotice(""); got != "" {
 		t.Errorf("updateNotice(no release) = %q, want empty", got)
 	}
-	got := updateNotice("v1.1.0", "v1.0.0")
-	for _, want := range []string{"v1.1.0 is out", "this is v1.0.0",
-		"/releases/tag/v1.1.0", "cmd/ngchat@v1.1.0"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("updateNotice = %q, missing %q", got, want)
+	got := updateNotice("v1.1.0")
+	shown := xansi.Strip(got)
+	if want := "ngchat v1.1.0 is out · github.com/newgrounds-inc/ngchat-cli/releases"; shown != want {
+		t.Errorf("updateNotice shows %q, want %q", shown, want)
+	}
+	if len(shown) > 72 {
+		t.Errorf("updateNotice is %d columns; it must fit one row at 80", len(shown))
+	}
+	if link := "\x1b]8;;" + releasesURL + "/tag/v1.1.0\x1b\\"; !strings.Contains(got, link) {
+		t.Errorf("updateNotice = %q, missing the OSC 8 link to the tag", got)
+	}
+}
+
+// TestExitLine: the -debug hint is offered only to a run without a log,
+// since a run with one prints the path next.
+func TestExitLine(t *testing.T) {
+	tests := []struct {
+		debug bool
+		want  string
+	}{
+		{false, "left #general · ngchat login/logout · -debug for a log"},
+		{true, "left #general · ngchat login/logout"},
+	}
+	for _, tt := range tests {
+		if got := exitLine("general", tt.debug); got != tt.want {
+			t.Errorf("exitLine(debug=%v) = %q, want %q", tt.debug, got, tt.want)
 		}
 	}
 }

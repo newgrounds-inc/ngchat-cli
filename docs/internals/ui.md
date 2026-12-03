@@ -10,8 +10,11 @@ The transcript is `internal/transcript` (`transcript.md`): the model
 classifies wire messages into rows (`pushMessage`, `pushEvent`,
 `pushError`, `pushWho`) and forwards the keys that read it. It never
 touches the viewport: `ctrl+s`/`ctrl+t` set options, `pgup`/`pgdown`
-page, `up`/`down` move a line, and `end`, typing a character, or
-sending call `Follow`, as on the web. The mouse wheel arrives as
+page, `up`/`down` move a line, `home` on an empty draft calls
+`Oldest`, and `end`, typing a character, or sending call `Follow`, as
+on the web. `home` is gated on the draft rather than on the scroll
+position because at the bottom `end` has nothing to do, but `home`
+always does: with a line typed it stays the cursor key. The mouse wheel arrives as
 `up`/`down` only where the terminal's alternate scroll mode (DECSET
 1007) is on: Ghostty's default, xterm's not, and nothing here requests
 it. The UI never turns on mouse reporting instead, because that would
@@ -24,7 +27,19 @@ The web's "more messages below" control is the help row while the
 reader is not following (`helpLine`), rather than a row of its own or
 an overlay: neither resizes the viewport under the reader nor covers a
 line they paged to. It counts what arrived since they scrolled away
-(see Away).
+(see Away). Otherwise the row is the key hints (`fitHints`), each with
+a rank: a narrow terminal drops whole hints, lowest rank first, so
+`ctrl+c quit` outlasts the rest instead of being cut first from the
+right.
+
+## Leaving
+
+`ctrl+c`, `ctrl+d` on an empty draft, and a local `/quit` (`isQuit`)
+all return `tea.Quit`. `/quit` is caught before the send because the
+server has no such command and would post it as chat; `ctrl+d` with a
+draft keeps its delete meaning so it never discards a message. Main
+prints the exit line only for a run that ended this way, not for a
+stop or a start error, which print their own.
 
 ## Away
 

@@ -64,6 +64,12 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   banner counts new messages and mentions; and a mention or DM while
   in another window sends a desktop notification (OSC 9), which
   `-quiet` drops with the bell ([#19]).
+- Ways out besides `ctrl+c`: a local `/quit` (never sent to the room)
+  and `ctrl+d` on an empty line. After leaving, one line says so and
+  where to go next.
+- `home` on an empty line jumps to the oldest message held, as `end`
+  jumps to the newest.
+- The status bar names the account you are signed in as.
 
 ### Changed
 
@@ -77,6 +83,11 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A 401 from the site while minting means the cookie was revoked or the
   password changed: the client stops and asks for `ngchat login`.
 - `esc` no longer quits; `ctrl+c` does.
+- The help row drops whole hints on a narrow terminal, least useful
+  first, so `ctrl+c quit` is the last to go instead of the first.
+- The input placeholder hints at `/` commands, `@` names and `:` emoji.
+- The newer-release notice is one row: the version and a link to the
+  releases page.
 - `ngchat logout` logs the device out on the site
   (`POST /api/v1/auth/logout`) before clearing the stored cookie, so a
   copy kept elsewhere stops minting; it exits non-zero when the site

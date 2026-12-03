@@ -58,6 +58,7 @@ func TestExitPaths(t *testing.T) {
 				}
 				tm.send(keyCtrlC)
 			},
+			notice: "left #general · ngchat login/logout",
 		},
 		{
 			name: "kicked",

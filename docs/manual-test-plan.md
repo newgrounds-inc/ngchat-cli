@@ -193,6 +193,14 @@ screen or a reconnect loop.
       view does not jump to the bottom).
 - [ ] `ctrl+t` shows `HH:MM` local-time prefixes; toggles off again.
 - [ ] `esc` does nothing (it used to quit).
+- [ ] `/quit` and `ctrl+d` on an empty line both leave, nothing posted
+      to the room; `ctrl+d` mid-draft deletes forward instead. The
+      shell shows `left #general · ngchat login/logout · -debug for a
+      log`.
+- [ ] `home` on an empty line jumps to the oldest message; with a draft
+      it moves the cursor to the start of the line.
+- [ ] At 60 columns the help row ends `ctrl+c quit` with no cut word,
+      and the status bar names you after the connection state.
 - [ ] MOTD renders once below the backfill on join, and is not
       repeated after a reconnect unless the server changed it.
 - [ ] `/` alone lists every command you may use, `/help`, `/who`,

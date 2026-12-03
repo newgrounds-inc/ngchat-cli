@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -262,7 +263,8 @@ type Model struct {
 // New builds the UI over a running chat client.
 func New(chat *client.Client, opts Options) Model {
 	input := textinput.New()
-	input.Placeholder = "message #" + opts.Channel
+	input.Placeholder = "message #" + opts.Channel +
+		" · / commands · @ names · : emoji"
 	input.CharLimit = maxMessageLength
 	input.Focus()
 	th := opts.Theme
@@ -435,6 +437,13 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		switch msg.String() {
 		case "ctrl+c":
 			return m, tea.Quit
+		case "ctrl+d":
+			// EOF on an empty line, as in a shell. With a draft it keeps
+			// its textinput meaning (delete forward), so a stray press
+			// mid-message never throws the message away.
+			if m.input.Value() == "" {
+				return m, tea.Quit
+			}
 		case "tab", "shift+tab":
 			// Reaching here means no completion is open (an open one is
 			// handled above), and tab carries no printable Text, so the
@@ -475,10 +484,21 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 				m.tr.Follow()
 				return m, nil
 			}
+		case "home":
+			// end's mirror, but gated on the draft rather than the
+			// scroll position: with a line typed, home is the cursor
+			// key every editor makes it.
+			if m.input.Value() == "" {
+				m.tr.Oldest()
+				return m, nil
+			}
 		case "enter":
 			text := strings.TrimSpace(m.input.Value())
 			if text == "" {
 				return m, nil
+			}
+			if isQuit(text) {
+				return m, tea.Quit
 			}
 			if isWho(text) {
 				m.pushWho()
@@ -697,6 +717,12 @@ func (m Model) leaves() bool {
 // slash command goes to the server, which parses them.
 func isWho(text string) bool {
 	return strings.EqualFold(text, "/who")
+}
+
+// isQuit matches the local /quit. The server has no such command, so
+// letting it through would post "/quit" to the room as a message.
+func isQuit(text string) bool {
+	return strings.EqualFold(text, "/quit")
 }
 
 // handleEvent folds a chat-client event into the transcript.
@@ -1435,6 +1461,11 @@ func (m Model) content() string {
 		return "connecting…"
 	}
 	status := fmt.Sprintf(" #%s · %s", m.channel, m.stateLabel())
+	// After the state, which a reconnect countdown shows nowhere else,
+	// so a narrow bar cuts the account rather than the countdown.
+	if name := m.selfName(); name != "" {
+		status += " · as " + name
+	}
 	if n := len(m.users); n > 0 {
 		status += fmt.Sprintf(" · %d %s", n, plural(n, "user", "users"))
 	}
@@ -1472,9 +1503,51 @@ func (m Model) helpLine() string {
 		banner := xansi.Truncate(" ↓ "+m.newBelow()+" · end to jump", w, "…")
 		return m.st.status.Width(w).Render(banner)
 	}
-	return m.st.help.Render(xansi.Truncate(
-		" enter send · tab complete · /who · pgup/pgdn scroll · "+
-			"ctrl+s spoilers · ctrl+t times · ctrl+c quit", w, "…"))
+	return m.st.help.Render(fitHints(hints, w))
+}
+
+// hint is one entry of the help row. keep ranks what survives a narrow
+// terminal: lower stays longer.
+type hint struct {
+	text string
+	keep int
+}
+
+// hints are the help row in display order. Quitting outranks the rest
+// because it is the one a newcomer cannot guess; the toggles go first.
+var hints = []hint{
+	{"enter send", 1},
+	{"tab complete", 2},
+	{"/who", 4},
+	{"pgup/pgdn scroll", 3},
+	{"ctrl+s spoilers", 6},
+	{"ctrl+t times", 5},
+	{"ctrl+c quit", 0},
+}
+
+// fitHints joins as many whole hints as fit in w, dropping the
+// lowest-ranked first and keeping the rest in display order, so a
+// narrow terminal loses a hint rather than half of one. Only when even
+// the top hint does not fit is it cut.
+func fitHints(all []hint, w int) string {
+	shown := slices.Clone(all)
+	for {
+		parts := make([]string, len(shown))
+		for i, h := range shown {
+			parts[i] = h.text
+		}
+		line := " " + strings.Join(parts, " · ")
+		if len(shown) <= 1 || xansi.StringWidth(line) <= w {
+			return xansi.Truncate(line, w, "…")
+		}
+		drop := 0
+		for i, h := range shown {
+			if h.keep > shown[drop].keep {
+				drop = i
+			}
+		}
+		shown = slices.Delete(shown, drop, drop+1)
+	}
 }
 
 // newBelow is the banner's account of what is below the screen: the

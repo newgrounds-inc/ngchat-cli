@@ -709,6 +709,121 @@ func TestEscDoesNotQuit(t *testing.T) {
 	}
 }
 
+// quits reports whether the key leaves the program, and the model after.
+func quits(m Model, msg tea.KeyPressMsg) (Model, bool) {
+	next, cmd := m.Update(msg)
+	if cmd == nil {
+		return next.(Model), false
+	}
+	_, quit := cmd().(tea.QuitMsg)
+	return next.(Model), quit
+}
+
+// TestLocalQuit: /quit and ctrl+d on an empty draft leave without a
+// word to the server; ctrl+d mid-draft is delete, never a lost message.
+func TestLocalQuit(t *testing.T) {
+	ctrlD := tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl}
+	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+	tests := []struct {
+		name  string
+		draft string
+		key   tea.KeyPressMsg
+		quit  bool
+	}{
+		{"/quit", "/quit", enter, true},
+		{"/QUIT any case", "/QUIT", enter, true},
+		{"/quit with text is chat", "/quit now", enter, false},
+		{"ctrl+d on empty draft", "", ctrlD, true},
+		{"ctrl+d with a draft", "hi", ctrlD, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m, conn := completionModel()
+			m = sized(m, 80, 24)
+			m = typeText(m, tt.draft)
+			m, quit := quits(m, tt.key)
+			if quit != tt.quit {
+				t.Errorf("quit = %v, want %v", quit, tt.quit)
+			}
+			if tt.quit && len(conn.sent) != 0 {
+				t.Errorf("sent %q on the way out; /quit is local", conn.sent)
+			}
+			if tt.key == ctrlD && !tt.quit && m.input.Value() != tt.draft {
+				t.Errorf("ctrl+d changed the draft to %q", m.input.Value())
+			}
+		})
+	}
+}
+
+// TestHomeJumpsToOldest: with no draft, home mirrors end and goes to the
+// top of the backfill buffer; with one, it is the cursor key.
+func TestHomeJumpsToOldest(t *testing.T) {
+	m, _ := completionModel()
+	m = sized(m, 80, 24)
+	for i := 0; i < 60; i++ {
+		m.pushEvent(fmt.Sprint(i), 0)
+	}
+	m = typeText(m, "ab")
+	m = press(m, tea.KeyPressMsg{Code: tea.KeyHome})
+	if !m.tr.Following() || m.input.Position() != 0 {
+		t.Errorf("home with a draft: following %v, cursor %d; want the "+
+			"cursor at 0 and the transcript left alone",
+			m.tr.Following(), m.input.Position())
+	}
+	m.input.Reset()
+	m = press(m, tea.KeyPressMsg{Code: tea.KeyHome})
+	if got := m.tr.YOffset(); got != 0 {
+		t.Errorf("home on an empty draft left offset %d, want 0", got)
+	}
+	m = press(m, tea.KeyPressMsg{Code: tea.KeyEnd})
+	if !m.tr.Following() {
+		t.Error("end did not come back from the oldest row")
+	}
+}
+
+// TestHelpRowDropsWholeHints: a narrow terminal loses the lowest-ranked
+// hints whole, so quitting is the last one standing, never half a word.
+func TestHelpRowDropsWholeHints(t *testing.T) {
+	tests := []struct {
+		width int
+		want  string
+	}{
+		{200, " enter send · tab complete · /who · pgup/pgdn scroll · " +
+			"ctrl+s spoilers · ctrl+t times · ctrl+c quit"},
+		{80, " enter send · tab complete · /who · pgup/pgdn scroll · ctrl+c quit"},
+		{60, " enter send · tab complete · pgup/pgdn scroll · ctrl+c quit"},
+		{30, " enter send · ctrl+c quit"},
+		{12, " ctrl+c quit"},
+		{8, " ctrl+c…"},
+	}
+	for _, tt := range tests {
+		t.Run(fmt.Sprint(tt.width), func(t *testing.T) {
+			if got := fitHints(hints, tt.width); got != tt.want {
+				t.Errorf("fitHints(%d) = %q, want %q", tt.width, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestStatusBarNamesSelf: once signed in, the bar says who as, after the
+// connection state so a narrow bar never cuts a reconnect countdown for
+// it.
+func TestStatusBarNamesSelf(t *testing.T) {
+	m := newModel()
+	m.layout(80, 24)
+	bar := func() string {
+		return strings.TrimSpace(strings.SplitN(plain(m.View().Content), "\n", 2)[0])
+	}
+	if got := bar(); !strings.HasPrefix(got, "#general · ") {
+		t.Errorf("bar before Authenticated = %q", got)
+	}
+	m.handleEvent(client.Event{State: client.StateOnline,
+		Msg: protocol.ServerAuthenticatedFrame{Username: "bob"}})
+	if got := bar(); !strings.HasPrefix(got, "#general · online · as bob") {
+		t.Errorf("bar = %q, want the name after the state", got)
+	}
+}
+
 // TestNoticesShownOncePerRun: the server resends its whole away-inbox on
 // every subscribe, so only the first one replays it, newest maxNotices
 // rows, oldest first.

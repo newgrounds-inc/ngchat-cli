@@ -368,6 +368,10 @@ func (t *Transcript) LineDown(n int) { t.vp.ScrollDown(n) }
 // read it to check line scrolling.
 func (t Transcript) YOffset() int { return t.vp.YOffset() }
 
+// Oldest jumps to the oldest row held, the top of the backfill buffer.
+// It loads nothing older: the transcript only has what arrived.
+func (t *Transcript) Oldest() { t.vp.GotoTop() }
+
 // Follow jumps to the newest row and keeps the reader there.
 func (t *Transcript) Follow() { t.vp.GotoBottom() }
 

@@ -236,18 +236,18 @@ func TestAccessFor(t *testing.T) {
 }
 
 // TestCommandTableSanity guards the hand-ported table itself: every
-// name is well-formed, nothing collides, and the CLI-local /who made
-// it into the table.
+// name is well-formed, nothing collides, and the CLI-local /who and
+// /quit made it into the table.
 func TestCommandTableSanity(t *testing.T) {
-	// 32 upstream rows plus the CLI-local /who; bump deliberately when
-	// reconciling against a new upstream commit.
-	if len(CommandTable) != 33 {
-		t.Fatalf("len(CommandTable) = %d, want 33", len(CommandTable))
+	// 32 upstream rows plus the CLI-local /who and /quit; bump
+	// deliberately when reconciling against a new upstream commit.
+	if len(CommandTable) != 34 {
+		t.Fatalf("len(CommandTable) = %d, want 34", len(CommandTable))
 	}
 
 	names := map[string]bool{}
 	aliases := map[string]bool{}
-	sawWho := false
+	sawWho, sawQuit := false, false
 	for _, cmd := range CommandTable {
 		if len(cmd.Name) == 0 || cmd.Name[0] != '/' {
 			t.Errorf("command %q does not start with /", cmd.Name)
@@ -256,15 +256,17 @@ func TestCommandTableSanity(t *testing.T) {
 			t.Errorf("duplicate command name %q", cmd.Name)
 		}
 		names[cmd.Name] = true
-		if cmd.Name == "/who" {
-			sawWho = true
-		}
+		sawWho = sawWho || cmd.Name == "/who"
+		sawQuit = sawQuit || cmd.Name == "/quit"
 		for _, a := range cmd.Aliases {
 			if aliases[a] {
 				t.Errorf("duplicate alias %q (command %q)", a, cmd.Name)
 			}
 			aliases[a] = true
 		}
+	}
+	if !sawQuit {
+		t.Error("CommandTable is missing /quit")
 	}
 	if !sawWho {
 		t.Error("CommandTable is missing /who")
