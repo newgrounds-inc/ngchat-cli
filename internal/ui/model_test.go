@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"image/color"
 	"regexp"
 	"slices"
 	"strings"
@@ -1019,6 +1020,52 @@ func TestStylesFollowTheme(t *testing.T) {
 	first := strings.SplitN(m.View().Content, "\n", 2)[0]
 	if !strings.Contains(first, "38;2;235;117;34") {
 		t.Errorf("status bar does not carry classic primary #eb7522: %q", first)
+	}
+}
+
+// TestLightBackgroundSwapsTheme: the light theme takes over only when
+// the terminal reports a light background, and only when one was
+// offered. Classic stands in for a light theme: its primary is what
+// tells the swap happened.
+func TestLightBackgroundSwapsTheme(t *testing.T) {
+	classic, _ := theme.Lookup("classic")
+	white := tea.BackgroundColorMsg{Color: color.White}
+	black := tea.BackgroundColorMsg{Color: color.Black}
+	tests := []struct {
+		name  string
+		light theme.Theme
+		bg    tea.BackgroundColorMsg
+		want  string
+	}{
+		{"light terminal swaps", classic, white, "38;2;235;117;34"},
+		{"dark terminal keeps", classic, black, "38;2;247;157;52"},
+		{"no light theme keeps", theme.Theme{}, white, "38;2;247;157;52"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := New(nil, Options{Channel: "general", LightTheme: tt.light})
+			m.layout(40, 8)
+			next, _ := m.Update(tt.bg)
+			first := strings.SplitN(next.(Model).View().Content, "\n", 2)[0]
+			if !strings.Contains(first, tt.want) {
+				t.Errorf("status bar lacks %s: %q", tt.want, first)
+			}
+		})
+	}
+}
+
+// TestInputFollowsTheme: the prompt is drawn in the theme's body text,
+// not bubbles' slot 7, and follows a light swap.
+func TestInputFollowsTheme(t *testing.T) {
+	m := New(nil, Options{Channel: "general",
+		LightTheme: theme.DefaultLight()})
+	m.layout(40, 8)
+	if v := m.input.View(); !strings.Contains(v, "38;2;220;214;210") {
+		t.Errorf("prompt not in ngchat BaseContent #dcd6d2: %q", v)
+	}
+	next, _ := m.Update(tea.BackgroundColorMsg{Color: color.White})
+	if v := next.(Model).input.View(); !strings.Contains(v, "38;2;42;33;26") {
+		t.Errorf("prompt not in ngchat-light BaseContent #2a211a: %q", v)
 	}
 }
 

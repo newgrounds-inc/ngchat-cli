@@ -349,6 +349,19 @@ func (t *Transcript) SetOptions(o Options) {
 	t.rebuild(a)
 }
 
+// SetTheme redraws every row in t's roles around the reader's anchor.
+// It exists for the one swap a run makes: the UI starts in the dark
+// theme and learns the terminal is light only once the terminal answers
+// its background query, by which time rows may already be held. Rows
+// drawn from HTML take the new colors; Text the caller already rendered
+// (Event, Error, Roster) keeps the colors it was rendered with.
+func (t *Transcript) SetTheme(th theme.Theme) {
+	t.st = newStyles(th)
+	if t.sized {
+		t.rebuild(t.locate())
+	}
+}
+
 // Options reports the current display toggles.
 func (t Transcript) Options() Options { return t.opts }
 

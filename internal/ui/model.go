@@ -55,6 +55,8 @@ const (
 // styled by internal/transcript from the same theme.
 type styles struct {
 	status, event, help, away, pick lipgloss.Style
+	// input styles the message input and the login form's field.
+	input textinput.Styles
 }
 
 // newStyles maps theme roles onto the chrome. The status bar carries
@@ -76,7 +78,19 @@ func newStyles(t theme.Theme) styles {
 		// so the attribute survives where the color does not.
 		pick: lipgloss.NewStyle().Reverse(true).
 			Foreground(t.Primary).Background(t.PrimaryContent),
+		input: inputStyles(t),
 	}
+}
+
+// inputStyles is bubbles' default for the theme's kind with the prompt
+// and cursor in body text. The default draws both in ANSI slot 7, the
+// terminal's own "white", which all but vanishes on a light background.
+func inputStyles(t theme.Theme) textinput.Styles {
+	s := textinput.DefaultStyles(!t.Light)
+	prompt := lipgloss.NewStyle().Foreground(t.BaseContent)
+	s.Focused.Prompt, s.Blurred.Prompt = prompt, prompt
+	s.Cursor.Color = t.BaseContent
+	return s
 }
 
 // typingState remembers who is composing and when they last said so.
@@ -126,6 +140,11 @@ type Options struct {
 	Quiet bool
 	// Theme colors the screen; the zero value means theme.Default().
 	Theme theme.Theme
+	// LightTheme, when set, replaces Theme if the terminal reports a
+	// light background. Leave it zero when the user named a theme: an
+	// explicit choice is never second-guessed. A terminal that does not
+	// answer the query keeps Theme.
+	LightTheme theme.Theme
 	// Splash is the opening animation; nil plays none.
 	Splash splash.Effect
 	// UpdateNotice, when set, runs once off the UI loop at startup and
@@ -244,6 +263,9 @@ type Model struct {
 	// palette draws the finished wordmark above a login form once the
 	// splash is over or was never on.
 	palette splash.Palette
+	// lightTheme is Options.LightTheme, zero when there is nothing to
+	// switch to.
+	lightTheme theme.Theme
 
 	// start and doorCh are Options.Start and Options.Door. start is
 	// pending while chat is nil.
@@ -271,6 +293,7 @@ func New(chat *client.Client, opts Options) Model {
 	if th.Name == "" {
 		th = theme.Default()
 	}
+	input.SetStyles(inputStyles(th))
 	m := Model{
 		chat:    chat,
 		channel: opts.Channel,
@@ -286,6 +309,7 @@ func New(chat *client.Client, opts Options) Model {
 
 		checkUpdate: opts.UpdateNotice,
 		palette:     splash.FromTheme(th),
+		lightTheme:  opts.LightTheme,
 		start:       opts.Start,
 		doorCh:      opts.Door,
 	}
@@ -360,7 +384,28 @@ func (m Model) Init() tea.Cmd {
 	if check := m.checkUpdate; check != nil {
 		cmds = append(cmds, func() tea.Msg { return updateMsg(check()) })
 	}
+	if m.lightTheme.Name != "" {
+		cmds = append(cmds, tea.RequestBackgroundColor)
+	}
 	return tea.Batch(cmds...)
+}
+
+// setTheme redraws everything in t: the chrome, the inputs, the
+// transcript, event HTML from here on and the wordmark, the splash
+// mid-play included. Event text already rendered keeps its colors (see
+// Transcript.SetTheme).
+func (m *Model) setTheme(t theme.Theme) {
+	m.st = newStyles(t)
+	m.input.SetStyles(m.st.input)
+	if m.door != nil {
+		m.door.input.SetStyles(m.st.input)
+	}
+	m.tr.SetTheme(t)
+	m.html = render.FromTheme(t)
+	m.palette = splash.FromTheme(t)
+	if m.splash != nil {
+		m.splash.palette = m.palette
+	}
 }
 
 // Update implements tea.Model. Whether the reader is away is settled
@@ -379,6 +424,15 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 
 	case tea.BlurMsg:
 		m.focused = false
+		return m, nil
+
+	case tea.BackgroundColorMsg:
+		// Only asked for when there is a light theme to switch to, and
+		// answered once, normally before the splash's first frame.
+		if m.lightTheme.Name != "" && !msg.IsDark() {
+			m.setTheme(m.lightTheme)
+			m.lightTheme = theme.Theme{}
+		}
 		return m, nil
 
 	case tea.WindowSizeMsg:

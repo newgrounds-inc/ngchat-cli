@@ -161,6 +161,19 @@ func TestStylesFollowTheme(t *testing.T) {
 	}
 }
 
+// TestSetThemeRedrawsHeldRows: rows appended before the swap come back
+// in the new theme's colors, not the ones they were first drawn in.
+func TestSetThemeRedrawsHeldRows(t *testing.T) {
+	classic, _ := theme.Lookup("classic")
+	tr := New(theme.Default())
+	tr.Resize(40, 4)
+	tr.Append(chat("bob", "hi"))
+	tr.SetTheme(classic)
+	if v := tr.View(); !strings.Contains(v, "38;2;238;178;17") {
+		t.Errorf("held row not redrawn in classic username #eeb211: %q", v)
+	}
+}
+
 // spoilers is a sized transcript of 40 spoilers long enough to wrap to
 // several lines once revealed, so a toggle changes the height of every
 // row above the reader.

@@ -111,7 +111,7 @@ func main() {
 	// TUI so a typo is answered on the plain terminal rather than after
 	// a login form. The chat URL is checked inside Prepare, so a stale
 	// NGCHAT_WS_URL is kept off login and logout the same way.
-	look, err := pickTheme(os.Getenv("NGCHAT_THEME"))
+	look, lightLook, err := pickTheme(os.Getenv("NGCHAT_THEME"))
 	if err != nil {
 		fatal(err)
 	}
@@ -135,7 +135,7 @@ func main() {
 				return err
 			},
 		},
-		quiet: *quiet, debug: *debug, theme: look, splash: opening,
+		quiet: *quiet, debug: *debug, theme: look, lightTheme: lightLook, splash: opening,
 		checkUpdate: os.Getenv("NGCHAT_NO_UPDATE_CHECK") == "",
 	})
 	abandoned := errors.Is(err, errAbandoned)
@@ -247,24 +247,31 @@ type chatOptions struct {
 	quiet   bool
 	debug   bool
 	theme   theme.Theme
-	splash  splash.Effect // nil plays no opening animation
+	// lightTheme replaces theme on a terminal that reports a light
+	// background; zero when the user named a theme.
+	lightTheme theme.Theme
+	splash     splash.Effect // nil plays no opening animation
 	// checkUpdate asks GitHub, at most daily, whether a newer release
 	// is out (ADR 0011).
 	checkUpdate bool
 }
 
-// pickTheme resolves NGCHAT_THEME: empty is the default, anything else
-// must be a built-in name, listed in the error so the fix is on screen.
-func pickTheme(name string) (theme.Theme, error) {
+// pickTheme resolves NGCHAT_THEME. Empty is the default, with the light
+// default as light to switch to once the terminal reports a light
+// background; anything else must be a built-in name, listed in the
+// error so the fix is on screen, and comes with no light to switch to,
+// since a named theme is the user's choice whatever the background.
+func pickTheme(name string) (look, light theme.Theme, err error) {
 	if name == "" {
-		return theme.Default(), nil
+		return theme.Default(), theme.DefaultLight(), nil
 	}
 	t, ok := theme.Lookup(name)
 	if !ok {
-		return theme.Theme{}, fmt.Errorf("NGCHAT_THEME: unknown theme %q (themes: %s)",
+		return theme.Theme{}, theme.Theme{}, fmt.Errorf(
+			"NGCHAT_THEME: unknown theme %q (themes: %s)",
 			name, strings.Join(theme.Names(), ", "))
 	}
-	return t, nil
+	return t, theme.Theme{}, nil
 }
 
 // runChat runs the client and the TUI until one of them ends. It returns
@@ -310,6 +317,9 @@ func runChat(ctx context.Context, opts chatOptions) (logPath string, err error) 
 	uiOpts := ui.Options{Channel: run.Channel, Quiet: opts.quiet,
 		Theme: opts.theme.ForProfile(profile), Splash: opts.splash,
 		Start: start, Door: opts.door}
+	if opts.lightTheme.Name != "" {
+		uiOpts.LightTheme = opts.lightTheme.ForProfile(profile)
+	}
 	if opts.checkUpdate && update.Eligible(version) {
 		checker := update.New(version)
 		uiOpts.UpdateNotice = func() string {
@@ -547,7 +557,9 @@ environment:
   NGCHAT_SITE_URL         site base URL (default %s)
   NGCHAT_ROUTING_COOKIE   extra cookie for the dev/staging proxy
   NGCHAT_NG_COOKIE        NG cookie header (bypasses the stored login)
-  NGCHAT_THEME            color theme: %s (default %s)
+  NGCHAT_THEME            color theme (default %s, or %s on a light
+                          terminal); dark: %s;
+                          light: %s
   NGCHAT_NO_SPLASH        set to skip the opening animation
   NGCHAT_NO_UPDATE_CHECK  set to stop the daily check for a newer release
 
@@ -555,8 +567,19 @@ Both URLs must be wss/https unless the host is loopback, and the chat
 host must be on the site's domain. A login is stored per site, so
 switching NGCHAT_SITE_URL never sends one site's cookie to another; log
 in once per site.
-`, run.DefaultWSURL, run.DefaultSiteURL, strings.Join(theme.Names(), ", "),
-		theme.Default().Name)
+`, run.DefaultWSURL, run.DefaultSiteURL, theme.Default().Name,
+		theme.DefaultLight().Name, themeNames(false), themeNames(true))
+}
+
+// themeNames lists the built-in themes of one kind for the help text.
+func themeNames(light bool) string {
+	var names []string
+	for _, name := range theme.Names() {
+		if t, _ := theme.Lookup(name); t.Light == light {
+			names = append(names, name)
+		}
+	}
+	return strings.Join(names, ", ")
 }
 
 // fatal reports the error and exits 1.

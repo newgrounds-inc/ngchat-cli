@@ -246,6 +246,13 @@ screen or a reconnect loop.
       at once naming the valid themes.
       macOS/arm64, Ghostty: default theme matches, and `nope` exits 1
       naming `classic, ngchat`. `classic` checked on rc.10.
+- [ ] A light terminal profile with `NGCHAT_THEME` unset opens in
+      `ngchat-light` (dark-orange bar, olive-gold names readable on
+      white); a dark profile opens in `ngchat`. Each of the ten themes
+      is readable on a terminal of its kind. With `TERM=xterm` and no
+      `COLORTERM` on a light profile, names are gray, not yellow. The
+      `> ` prompt and the cursor are dark and plain to see, in the
+      message input and in the login form.
 
 ## 5. Roster and mentions (once, two clients)
 

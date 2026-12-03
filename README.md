@@ -142,9 +142,13 @@ the host is loopback, and the chat host must be on the site's domain.
   at CSS sprites, and sprites over the Kitty graphics protocol are on
   the roadmap.
 - **Colors** follow the site's `ngchat` theme (orange status bar, soft
-  gold names, copper mods, your own name in blue). `NGCHAT_THEME=classic`
-  is the legacy gold-on-black. The terminal's own background is kept,
-  so a light background will look off. `NO_COLOR` is honored.
+  gold names, copper mods, your own name in blue), or `ngchat-light`
+  when the terminal reports a light background. `NGCHAT_THEME` picks
+  one of ten instead: for dark terminals `ngchat`, `classic` (the
+  legacy gold-on-black), `neon`, `fathom` and `phosphor`; for light
+  ones `ngchat-light`, `inkwell`, `orchard`, `orchid` and `newsprint`.
+  The terminal's own background is kept, so pick one of the right
+  kind. `NO_COLOR` is honored.
 - **The opening animation** ends on any key; `-no-splash` or
   `NGCHAT_NO_SPLASH=1` drops it, and a window under about 40×8 never
   shows it.

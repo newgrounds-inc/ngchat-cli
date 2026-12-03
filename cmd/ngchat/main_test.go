@@ -245,23 +245,26 @@ func TestLogoutOutcomes(t *testing.T) {
 
 func TestPickTheme(t *testing.T) {
 	cases := []struct {
-		name string
-		want string
-		ok   bool
+		name  string
+		want  string
+		light string // the light theme offered, "" for none
+		ok    bool
 	}{
-		{"", "ngchat", true},
-		{"ngchat", "ngchat", true},
-		{"classic", "classic", true},
-		{"vaporwave", "", false},
+		{"", "ngchat", "ngchat-light", true},
+		{"ngchat", "ngchat", "", true},
+		{"classic", "classic", "", true},
+		{"ngchat-light", "ngchat-light", "", true},
+		{"vaporwave", "", "", false},
 	}
 	for _, c := range cases {
-		th, err := pickTheme(c.name)
+		th, light, err := pickTheme(c.name)
 		if (err == nil) != c.ok {
 			t.Errorf("pickTheme(%q) err=%v, want ok=%v", c.name, err, c.ok)
 			continue
 		}
-		if c.ok && th.Name != c.want {
-			t.Errorf("pickTheme(%q)=%q, want %q", c.name, th.Name, c.want)
+		if c.ok && (th.Name != c.want || light.Name != c.light) {
+			t.Errorf("pickTheme(%q)=%q/%q, want %q/%q", c.name, th.Name,
+				light.Name, c.want, c.light)
 		}
 		if !c.ok && !strings.Contains(err.Error(), "classic, fathom") {
 			t.Errorf("pickTheme(%q) error does not list the themes: %v", c.name, err)

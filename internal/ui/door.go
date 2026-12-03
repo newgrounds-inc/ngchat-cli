@@ -158,6 +158,7 @@ func (d *doorState) busy() bool { return d.reply == nil }
 func (m *Model) openDoor(p promptMsg) tea.Cmd {
 	in := textinput.New()
 	in.Prompt = "> "
+	in.SetStyles(m.st.input)
 	// No CharLimit: the textinput would cut a long pasted password
 	// without a word and send the rest, a wrong password that counts
 	// against the site's limiter. The site judges length.

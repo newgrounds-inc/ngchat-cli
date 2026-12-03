@@ -125,7 +125,9 @@ a user's own announcement to the channel)
 A named palette of *roles* (base, primary, secondary, accent, neutral,
 info, success, warning, error, username), the same roles the web
 client's DaisyUI theme declares. Widgets ask for a role, never a
-color. `ngchat` is the site's; `classic` is the legacy gold-on-black.
+color. `ngchat` is the site's; `classic` is the legacy gold-on-black;
+the rest are the CLI's own. A theme is *light* or dark by the terminal
+background it is tuned for, not by what it paints.
 
 **Role**:
 One named slot in a theme, with a meaning ("accent is what must stand
