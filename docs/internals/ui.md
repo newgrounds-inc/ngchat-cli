@@ -198,3 +198,23 @@ has not happened yet.
 `Options.UpdateNotice` is run once off the loop at `Init`; its line
 waits for the first backfill and lands under the MOTD. The check
 itself is `internal/update` (`update.md`).
+
+## Roster pane
+
+On wide terminals (`rosterAutoWidth`, 110 columns) the live roster
+opens beside the transcript in `roster.go` (`rosterWidth` 24 columns
+plus a 1-column faint `│` divider, `rosterPaneWidth` 25). `ctrl+r`
+flips a tri-state choice (`rosterAuto`, `rosterOn`, `rosterOff`):
+`rosterAuto` opens at 110+ columns, `rosterOn` opens down to
+`rosterMinWidth` (60 columns) and is a no-op below that so a narrow
+press cannot arm the pane to pop open on a later resize, and
+`rosterOff` keeps it closed at any width. Mouse capture stays off.
+
+Status bar, composer and help row keep the full width; only the middle
+band splits horizontally, with any open completion list narrowed into
+the transcript column (`transcriptWidth`) so opening `@` or `/` never
+disturbs or clips the roster. Users sort case-insensitively (tie-broken
+on user ID) into `MODS · N`, `HERE · N` and `AWAY · N`, omitting empty
+sections, with `✎` when typing, compact away reasons (`rosterAwayNote`
+strips the server's live-away sentence prefix), and a `+N more` tail
+with no dangling section header on overflow.

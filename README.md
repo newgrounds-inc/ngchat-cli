@@ -111,6 +111,7 @@ Press `f1`, or type `/keys`, for this list in the app:
 | `ctrl+p` / `ctrl+n` | recall earlier messages you sent, and back |
 | `ctrl+s` | reveal or hide spoilers |
 | `ctrl+t` | show or hide timestamps |
+| `ctrl+r` | show or hide the roster pane |
 | `ctrl+c` | quit (so do `ctrl+d` on an empty line and `/quit`) |
 
 Some terminals, GNOME Terminal among them, keep `f1` for their own
@@ -125,7 +126,8 @@ the list, `enter` accepts, `esc` closes.
 **Commands.** `/who` lists who is here (mods marked `@`, away users
 dimmed), `/keys` shows the keys, and `/quit` leaves; those three stay
 on your machine. Everything else (`/me`, `/slap`, `/dm`, `/roll`, …)
-goes to the server.
+goes to the server. On wide terminals (110+ columns) a live roster
+side pane opens beside the chat; `ctrl+r` toggles it down to 60 columns.
 
 **Scrolling back.** New messages never yank you back down. The help
 row becomes a banner counting what arrived below (`↓ 12 new · 1

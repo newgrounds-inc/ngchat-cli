@@ -31,7 +31,6 @@ the intent.
   for a sound nobody heard: upstream tags it with `triggerId` so a
   client that drops `playSoundboardTrigger` can hide the row too, and
   this client decodes neither.
-- User list as a side pane once the UI gets a real pass.
 - **A `-plain` mode** for screen readers: no alternate screen and no
   redrawn status bar, each message printed once as a line, so the
   terminal's scrollback and a reader's speech queue both work. Today's

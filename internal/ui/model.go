@@ -56,6 +56,7 @@ const (
 // styled by internal/transcript from the same theme.
 type styles struct {
 	status, event, help, away, pick lipgloss.Style
+	rosterUser, rosterMod, rosterSelf lipgloss.Style
 	// input styles the login form's field; composer, the message draft.
 	input    textinput.Styles
 	composer textarea.Styles
@@ -80,8 +81,11 @@ func newStyles(t theme.Theme) styles {
 		// so the attribute survives where the color does not.
 		pick: lipgloss.NewStyle().Reverse(true).
 			Foreground(t.Primary).Background(t.PrimaryContent),
-		input:    inputStyles(t),
-		composer: composerStyles(t),
+		rosterUser: lipgloss.NewStyle().Foreground(t.Username),
+		rosterMod:  lipgloss.NewStyle().Foreground(t.Secondary),
+		rosterSelf: lipgloss.NewStyle().Foreground(t.Info),
+		input:      inputStyles(t),
+		composer:   composerStyles(t),
 	}
 }
 
@@ -266,6 +270,9 @@ type Model struct {
 
 	st            styles
 	width, height int
+	// roster tracks whether the side pane stays automatic or was toggled
+	// with ctrl+r.
+	roster rosterChoice
 	// splash is non-nil only while the opening animation plays.
 	splash *splashState
 	// palette draws the finished wordmark above a login form once the
@@ -524,6 +531,14 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 			o := m.tr.Options()
 			o.ShowTimes = !o.ShowTimes
 			m.tr.SetOptions(o)
+			return m, nil
+		case "ctrl+r":
+			if m.rosterVisible() {
+				m.roster = rosterOff
+			} else if m.width >= rosterMinWidth {
+				m.roster = rosterOn
+			}
+			m.relayout()
 			return m, nil
 		case "f1":
 			m.pushKeys()
@@ -1122,7 +1137,7 @@ func (m *Model) layout(w, h int) {
 	// The draft is sized first: its height is part of the transcript's.
 	// It keeps the transcript the same 3-row floor the list does.
 	m.input.fit(w, min(composerRows, h-2-3))
-	m.tr.Resize(w, m.viewportHeight())
+	m.tr.Resize(m.transcriptWidth(), m.viewportHeight())
 	// A resize can change listRows (more or fewer rows to spare) without
 	// the candidate count changing, which is exactly the case
 	// cycleCompletion's own window math never had to handle before: top
@@ -1146,16 +1161,17 @@ func (m Model) chrome() int {
 	return 1 + m.input.Height() + 1
 }
 
-// relayout resizes the transcript for the current completion state
-// and draft height. Only the height changes, which the transcript
-// handles without re-wrapping or losing the reader's place. A draft
-// that grew can leave the list fewer rows, so its window is reclamped.
+// relayout resizes the transcript for the current completion state,
+// draft height and roster-pane toggle. Height-only changes keep the
+// transcript without re-wrapping; toggling the roster pane changes its
+// width and re-wraps around the anchor. A draft that grew can leave the
+// list fewer rows, so its window is reclamped.
 func (m *Model) relayout() {
 	if !m.ready {
 		return
 	}
 	m.clampWindow()
-	m.tr.Resize(m.width, m.viewportHeight())
+	m.tr.Resize(m.transcriptWidth(), m.viewportHeight())
 }
 
 // listRows is how many candidate rows the open completion list gets.
@@ -1581,14 +1597,20 @@ func (m Model) content() string {
 	// and push the layout off the bottom of the screen.
 	status = xansi.Truncate(status, max(0, m.width-2), "…")
 	help := m.helpLine()
+	middle := m.tr.View()
+	if n := m.listRows(); n >= 1 {
+		middle += "\n" + m.completionView(n)
+	}
+	if m.rosterVisible() {
+		middle = joinPane(middle, m.transcriptWidth(),
+			m.rosterLines(m.middleHeight()), m.st.help.Render("│"))
+	}
 	rows := []string{
 		m.st.status.Width(m.width).Render(status),
-		m.tr.View(),
+		middle,
+		m.input.View(),
+		help,
 	}
-	if n := m.listRows(); n >= 1 {
-		rows = append(rows, m.completionView(n))
-	}
-	rows = append(rows, m.input.View(), help)
 	return strings.Join(rows, "\n")
 }
 
@@ -1646,6 +1668,7 @@ var hints = []hint{
 	{"pgup/pgdn scroll", 4},
 	{"ctrl+s spoilers", 7},
 	{"ctrl+t times", 6},
+	{"ctrl+r roster", 8},
 	{"/keys", 1},
 	{"ctrl+c quit", 0},
 }
@@ -1702,7 +1725,7 @@ func (m Model) newBelow() string {
 // completion pointer, so it does not clamp here too.
 func (m Model) completionView(n int) string {
 	cs := m.completion
-	w := m.width
+	w := m.transcriptWidth()
 	header := " tab/shift+tab next · enter accept · esc close"
 	if more := len(cs.res.Candidates) - (cs.top + n); more > 0 {
 		header += fmt.Sprintf(" · +%d more", more)

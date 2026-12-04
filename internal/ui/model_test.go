@@ -807,7 +807,7 @@ func TestHelpRowDropsWholeHints(t *testing.T) {
 		want  string
 	}{
 		{200, " enter send · tab complete · /who · pgup/pgdn scroll · " +
-			"ctrl+s spoilers · ctrl+t times · /keys · ctrl+c quit"},
+			"ctrl+s spoilers · ctrl+t times · ctrl+r roster · /keys · ctrl+c quit"},
 		{80, " enter send · tab complete · /who · pgup/pgdn scroll · /keys · ctrl+c quit"},
 		{60, " enter send · tab complete · /keys · ctrl+c quit"},
 		{30, " /keys · ctrl+c quit"},
@@ -904,6 +904,9 @@ func TestNetworkTextCannotDriveTheTerminal(t *testing.T) {
 	}
 	if v := plain(m.tr.View()); strings.ContainsAny(v, "\x1b\x07") {
 		t.Errorf("the drawn transcript carries a control: %q", v)
+	}
+	if v := plain(m.View().Content); strings.ContainsAny(v, "\x1b\x07") {
+		t.Errorf("the drawn screen carries a control: %q", v)
 	}
 	m.handleEvent(client.Event{State: client.StateStopped,
 		Err: errors.New(evil)})

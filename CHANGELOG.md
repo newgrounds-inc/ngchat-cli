@@ -19,6 +19,10 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   evening's session no longer drops every hour ([#1]).
 - Roster: user count in the status bar and `/who` listing names, with
   moderators marked and away users dimmed with their away message.
+- Wide-terminal roster side pane: opens automatically at 110+ columns
+  beside the transcript with `MODS`, `HERE` and `AWAY` sections,
+  typing `✎` indicators and compact away reasons; `ctrl+r` toggles it
+  down to 60 columns, with mouse capture kept off ([#26]).
 - Mention and DM highlight with a terminal bell; `-quiet` keeps the
   highlight and drops the bell. A backfilled mention never rings.
 - OSC 8 hyperlinks for links and mentions; a labelled link shows only
@@ -197,3 +201,4 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 [#19]: https://github.com/newgrounds-inc/ngchat-cli/issues/19
 [#23]: https://github.com/newgrounds-inc/ngchat-cli/issues/23
 [#25]: https://github.com/newgrounds-inc/ngchat-cli/issues/25
+[#26]: https://github.com/newgrounds-inc/ngchat-cli/issues/26

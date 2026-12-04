@@ -25,6 +25,7 @@ var Keys = []Key{
 	{"ctrl+p/ctrl+n", "recall earlier messages you sent, and back"},
 	{"ctrl+s", "reveal or hide spoilers"},
 	{"ctrl+t", "show or hide timestamps"},
+	{"ctrl+r", "show or hide the roster pane"},
 	{"/who", "list who is in the channel"},
 	{"f1, /keys", "show this list"},
 	{"ctrl+c", "quit; also ctrl+d on an empty line, or /quit"},

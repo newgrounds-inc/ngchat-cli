@@ -276,6 +276,11 @@ screen or a reconnect loop.
 ## 5. Roster and mentions (once, two clients)
 
 - [ ] Status bar count matches the site's user list.
+- [ ] Wide terminal (110+ columns): live roster pane opens beside the
+      transcript (`MODS`, `HERE`, `AWAY`), shows `✎` while someone types,
+      shows compact away reasons, and `ctrl+r` hides/reopens it (and
+      toggles it down to 60 columns, doing nothing below 60); text
+      selection and `cmd+click` on links still work.
 - [ ] `/who` lists names, mods marked `@`, away users dimmed with their
       away message. It is handled locally and never sent.
 - [ ] Join and part from the other client update the count and add
