@@ -14,8 +14,10 @@
 //	go run ./cmd/demo                    # builds ngchat from this checkout
 //	go run ./cmd/demo -ngchat ./ngchat   # or runs a given binary
 //	go run ./cmd/demo -- -no-splash      # flags after -- go to ngchat
+//	go run ./cmd/demo -splash-gallery    # showcase all splash effects live
+//	go run ./cmd/demo -splashes          # list every splash effect name
 //
-// NGCHAT_THEME and NO_COLOR pass through, so one room serves every
+// NGCHAT_THEME, NGCHAT_SPLASH and NO_COLOR pass through, so one room serves every
 // theme's screenshot. -vhs-theme NAME prints, instead of running, a VHS
 // terminal theme in that ngchat theme's own background and text
 // colors, which docs/media/record.sh records each screenshot in, since
@@ -50,6 +52,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/newgrounds-inc/ngchat-cli/internal/complete"
+	"github.com/newgrounds-inc/ngchat-cli/internal/splash"
 	"github.com/newgrounds-inc/ngchat-cli/internal/theme"
 )
 
@@ -73,10 +76,27 @@ func main() {
 	vhsTheme := flag.String("vhs-theme", "",
 		"print a VHS terminal theme for this ngchat theme and exit")
 	themes := flag.Bool("themes", false, "print every theme name and exit")
+	splashes := flag.Bool("splashes", false, "print every splash effect name and exit")
+	splashGallery := flag.Bool("splash-gallery", false,
+		"run an interactive gallery showcasing every splash effect")
 	flag.Parse()
 	if *themes {
 		for _, name := range theme.Names() {
 			fmt.Println(name)
+		}
+		return
+	}
+	if *splashes {
+		for _, name := range splash.Names() {
+			fmt.Println(name)
+		}
+		return
+	}
+	if *splashGallery {
+		if err := runSplashGallery(os.Getenv("NGCHAT_SPLASH"),
+			os.Getenv("NGCHAT_THEME")); err != nil {
+			fmt.Fprintln(os.Stderr, "demo:", err)
+			os.Exit(2)
 		}
 		return
 	}
@@ -172,7 +192,8 @@ func scrubbed(env []string) []string {
 	for _, kv := range env {
 		k, _, _ := strings.Cut(kv, "=")
 		switch {
-		case k == "NGCHAT_THEME", k == "NGCHAT_NO_SPLASH", k == "NGCHAT_TIMES":
+		case k == "NGCHAT_THEME", k == "NGCHAT_SPLASH", k == "NGCHAT_NO_SPLASH",
+			k == "NGCHAT_TIMES":
 		case strings.HasPrefix(k, "NGCHAT_"), strings.HasPrefix(k, "XDG_"),
 			k == "HOME", strings.EqualFold(k, "USERPROFILE"),
 			strings.EqualFold(k, "APPDATA"), strings.EqualFold(k, "LOCALAPPDATA"):

@@ -1,12 +1,12 @@
 // Package splash is the opening screen: a piece of pixel art and an
-// Effect that draws it in over time, the way Omarchy plays one Terminal
-// Text Effects run over its logo. Art and effect are separate seams on
+// Effect that draws it over a full-viewport Stage, the way Omarchy plays
+// Terminal Text Effects over its logo. Art and effect are separate seams on
 // purpose (ADR 0005): a new logo is a new Art, a new animation is a new
 // Effect, and neither knows the theme beyond a Palette of roles.
 //
-// Pixels are drawn two per terminal row with the half-block glyphs
-// (▀ ▄ █), which makes a pixel square on the usual 1:2 cell and gives
-// the wordmark its pixelated look on any monospace font.
+// Pixels are drawn two per terminal row with dual-color half-block glyphs
+// (▀ ▄ █), giving independent color per pixel at square 1:2 proportions on
+// any monospace font. Twelve built-in 80s/90s effects are registered in All.
 package splash
 
 // Art is a monochrome bitmap, row-major, origin top-left. It is a value:

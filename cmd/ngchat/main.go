@@ -66,6 +66,8 @@ func main() {
 		"write redacted frames and state changes to the debug log")
 	noSplash := flag.Bool("no-splash", false,
 		"skip the opening animation (NGCHAT_NO_SPLASH=1 does the same)")
+	splashFlag := flag.String("splash", "",
+		"opening animation: random, none, or a name (overrides NGCHAT_SPLASH)")
 	showVersion := flag.Bool("version", false, "print version and exit")
 	flag.Usage = usage
 	flag.Parse()
@@ -115,9 +117,13 @@ func main() {
 	if err != nil {
 		fatal(err)
 	}
-	var opening splash.Effect = splash.DefaultLaser
-	if *noSplash || os.Getenv("NGCHAT_NO_SPLASH") != "" {
-		opening = nil
+	splashSpec := *splashFlag
+	if splashSpec == "" {
+		splashSpec = os.Getenv("NGCHAT_SPLASH")
+	}
+	opening, err := pickSplash(splashSpec, *noSplash || os.Getenv("NGCHAT_NO_SPLASH") != "")
+	if err != nil {
+		fatal(err)
 	}
 	// Prepare runs inside the TUI, so the splash plays first and a
 	// first run's login is a form under the wordmark rather than bare
@@ -274,6 +280,28 @@ func pickTheme(name string) (look, light theme.Theme, err error) {
 			name, strings.Join(theme.Names(), ", "))
 	}
 	return t, theme.Theme{}, nil
+}
+
+// pickSplash resolves -splash / NGCHAT_SPLASH. Empty or "random" picks
+// a random built-in effect; "none" or "off" (or disable=true) skips it.
+func pickSplash(spec string, disable bool) (splash.Effect, error) {
+	if disable {
+		return nil, nil
+	}
+	switch s := strings.ToLower(strings.TrimSpace(spec)); s {
+	case "", "random":
+		return splash.Random(), nil
+	case "none", "off":
+		return nil, nil
+	default:
+		e, ok := splash.Lookup(s)
+		if !ok {
+			return nil, fmt.Errorf(
+				"unknown splash %q (splashes: random, none, %s)",
+				spec, strings.Join(splash.Names(), ", "))
+		}
+		return e, nil
+	}
 }
 
 // runChat runs the client and the TUI until one of them ends. It returns
@@ -564,6 +592,8 @@ environment:
   NGCHAT_THEME            color theme (default %s, or %s on a light
                           terminal); dark: %s;
                           light: %s
+  NGCHAT_SPLASH           opening animation (default random; none, or one of:
+                          %s)
   NGCHAT_NO_SPLASH        set to skip the opening animation
   NGCHAT_TIMES            set to show timestamps from launch (ctrl+t
                           toggles them)
@@ -574,7 +604,8 @@ host must be on the site's domain. A login is stored per site, so
 switching NGCHAT_SITE_URL never sends one site's cookie to another; log
 in once per site.
 `, run.DefaultWSURL, run.DefaultSiteURL, theme.Default().Name,
-		theme.DefaultLight().Name, themeNames(false), themeNames(true))
+		theme.DefaultLight().Name, themeNames(false), themeNames(true),
+		strings.Join(splash.Names(), ", "))
 }
 
 // themeNames lists the built-in themes of one kind for the help text.

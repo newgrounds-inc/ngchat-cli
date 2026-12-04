@@ -1744,12 +1744,19 @@ func (m Model) completionRow(c complete.Candidate, active bool, w int) string {
 	return row
 }
 
-// splashView centers the current frame with the connection state and
-// the skip hint under it. The terminal keeps its own background (ADR
-// 0005): the wordmark is drawn over it, not on a painted base surface.
+// splashView draws the current frame across a full-viewport stage above
+// the connection state and skip hint. The terminal keeps its own
+// background (ADR 0005): the wordmark is drawn over it, not on a painted
+// base surface.
 func (m Model) splashView() string {
 	s := m.splash
-	caption := lipgloss.NewStyle().Width(s.art.W).Align(lipgloss.Center)
+	stageRows := m.height - 3
+	artX := max(0, (m.width-s.art.W)/2)
+	artRow := max(0, (stageRows-s.art.Rows())/2)
+	stage := splash.Stage{W: m.width, Rows: stageRows, ArtX: artX, ArtRow: artRow}
+	lines := s.effect.Frame(s.art, stage, s.palette, s.elapsed)
+
+	caption := lipgloss.NewStyle().Width(m.width).Align(lipgloss.Center)
 	// Online here means subscribed but not yet handed over: the room
 	// is what is being joined, so say that rather than a bare "online".
 	label := m.stateLabel()
@@ -1759,12 +1766,12 @@ func (m Model) splashView() string {
 	// One line, like the status bar: a long stop reason would wrap past
 	// the rows fitSplash reserved and push the hint off the screen. The
 	// transcript row keeps the full reason.
-	label = xansi.Truncate(label, s.art.W, "…")
-	block := strings.Join(s.effect.Frame(s.art, s.palette, s.elapsed), "\n") +
-		"\n\n" + caption.Render(m.st.event.Render(label)) +
-		"\n" + caption.Render(m.st.help.Render("any key to skip"))
-	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center,
-		block)
+	maxW := max(1, m.width-2)
+	label = xansi.Truncate(label, maxW, "…")
+	hint := xansi.Truncate("any key to skip", maxW, "…")
+	return strings.Join(lines, "\n") + "\n\n" +
+		caption.Render(m.st.event.Render(label)) + "\n" +
+		caption.Render(m.st.help.Render(hint))
 }
 
 func plural(n int, one, many string) string {

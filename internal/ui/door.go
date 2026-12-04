@@ -309,7 +309,8 @@ func (m Model) doorArt(formRows int) string {
 		return ""
 	}
 	if s := m.splash; s != nil {
-		return strings.Join(s.effect.Frame(art, s.palette, s.elapsed), "\n")
+		return strings.Join(s.effect.Frame(art, splash.TightStage(art),
+			s.palette, s.elapsed), "\n")
 	}
 	return strings.Join(splash.Static(art, m.palette), "\n")
 }

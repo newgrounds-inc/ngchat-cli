@@ -272,6 +272,48 @@ func TestPickTheme(t *testing.T) {
 	}
 }
 
+func TestPickSplash(t *testing.T) {
+	cases := []struct {
+		spec    string
+		disable bool
+		wantNil bool
+		want    string
+		ok      bool
+	}{
+		{"", false, false, "", true},
+		{"random", false, false, "", true},
+		{"none", false, true, "", true},
+		{"off", false, true, "", true},
+		{"crt", false, false, "crt", true},
+		{"CRT", false, false, "crt", true},
+		{"bogus", false, true, "", false},
+		{"crt", true, true, "", true},
+		{"bogus", true, true, "", true},
+	}
+	for _, c := range cases {
+		eff, err := pickSplash(c.spec, c.disable)
+		if (err == nil) != c.ok {
+			t.Errorf("pickSplash(%q, %v) err=%v, want ok=%v",
+				c.spec, c.disable, err, c.ok)
+			continue
+		}
+		if !c.ok {
+			if !strings.Contains(err.Error(), "crt") || !strings.Contains(err.Error(), "laser") {
+				t.Errorf("pickSplash(%q) error does not list effects: %v", c.spec, err)
+			}
+			continue
+		}
+		if (eff == nil) != c.wantNil {
+			t.Errorf("pickSplash(%q, %v) nil=%v, want %v",
+				c.spec, c.disable, eff == nil, c.wantNil)
+		}
+		if c.want != "" && (eff == nil || eff.Name() != c.want) {
+			t.Errorf("pickSplash(%q, %v) = %v, want %q",
+				c.spec, c.disable, eff, c.want)
+		}
+	}
+}
+
 // TestBuildVersion: a GoReleaser stamp always wins; an unstamped build
 // takes the module version only when it is a clean release tag, so a
 // checkout build never reports a release it is not.
