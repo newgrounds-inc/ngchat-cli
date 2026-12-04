@@ -78,6 +78,11 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   chat, the help row keeps `/keys` until only quitting fits, and
   `ngchat -help` prints the same list. The README gains an
   Accessibility section ([#23]).
+- Twelve 80s/90s pixel splash animations (`crt`, `dither`, `drop`,
+  `fire`, `laser`, `matrix`, `outrun`, `plasma`, `shatter`, `slitscan`,
+  `vhs`, `warp`) rendered over a full-viewport dual-color half-block
+  stage, picking one at random on launch by default with `-splash` and
+  `NGCHAT_SPLASH` overrides, plus `cmd/demo -splash-gallery`.
 
 ### Changed
 

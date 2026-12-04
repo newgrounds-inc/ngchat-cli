@@ -185,6 +185,7 @@ The terminal keeps its own background, so pick one of the right kind.
 | Flag | |
 | --- | --- |
 | `-quiet` | no bell or desktop notification on mentions and DMs |
+| `-splash` | opening animation: `random`, `none`, or a name |
 | `-no-splash` | skip the opening animation |
 | `-debug` | also write redacted frames to a log; its path is printed on exit |
 | `-version` | print the version and exit |
@@ -192,6 +193,7 @@ The terminal keeps its own background, so pick one of the right kind.
 | Variable | |
 | --- | --- |
 | `NGCHAT_THEME` | a theme name (see [Themes](#themes)) |
+| `NGCHAT_SPLASH` | opening animation (`random`, `none`, or an effect name) |
 | `NGCHAT_NO_SPLASH` | set to skip the opening animation |
 | `NGCHAT_TIMES` | set to show timestamps from launch (`ctrl+t` still toggles them) |
 | `NGCHAT_NO_UPDATE_CHECK` | set to stop the daily check for a newer release |
