@@ -145,6 +145,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `go install` works with Go 1.26 again, including Termux's packaged Go
+  on Android, which cannot download a newer toolchain. Release builds
+  still use Go 1.27.4.
 - Text from the network (messages, usernames, away messages, close
   reasons, site error text) is stripped of terminal control characters
   and bidi overrides before it reaches the screen, and only http(s)
