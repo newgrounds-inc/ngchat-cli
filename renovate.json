@@ -27,6 +27,12 @@
       "enabled": true,
       "groupName": "github actions",
       "matchManagers": ["github-actions"]
+    },
+    {
+      "description": "The floor job's go-version is the oldest Go ngchat promises to build with, kept in step with the go directive by hand; a bump would hide the regression the job exists to catch.",
+      "enabled": false,
+      "matchDepNames": ["go"],
+      "matchManagers": ["github-actions"]
     }
   ]
 }

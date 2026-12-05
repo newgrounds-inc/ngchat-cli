@@ -76,6 +76,24 @@ jobs:
           go-version-file: go.mod
           go-package: ./...
 
+  # The go directive is the oldest Go that can build ngchat, and Termux
+  # packages one release behind. A dependency bump can raise it through
+  # go mod tidy while every other job, on the toolchain directive, stays
+  # green; this one fails instead. GOTOOLCHAIN=local stops Go switching
+  # to the toolchain directive. Raise the version here and the go
+  # directive together, on purpose; Renovate is told to leave it.
+  floor:
+    runs-on: ubuntu-latest
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26"
+      - run: go vet ./...
+      - run: go test ./...
+
   tidy:
     runs-on: ubuntu-latest
     steps:
