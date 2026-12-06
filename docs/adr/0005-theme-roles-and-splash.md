@@ -48,7 +48,7 @@ most four seconds, and any key skips it.
   that does not exist; one effect behind an interface is ~150 lines.
 - **A config file for theme and effect** — deferred. Two environment
   variables cover today's choices; a file earns its place when a
-  third setting shows up (see `docs/plans/theming-and-splash.md`).
+  third setting shows up (see `docs/roadmap.md`).
 - **Splash before the first frame, blocking the network** — rejected.
   The client goroutine connects underneath, the splash covers the
   first moments, and the chat screen is laid out throughout, so the

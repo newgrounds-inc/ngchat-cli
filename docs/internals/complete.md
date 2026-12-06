@@ -1,16 +1,16 @@
 # `internal/complete` — the composer's tab-completion engine
 
 Pure, like `theme` and `splash`: no Bubble Tea, no lipgloss. See ADR
-0006 and `docs/plans/tab-completion.md`; vocabulary (trigger, span,
-candidate, source, dismiss) is defined in `CONTEXT.md`. How the UI
-drives the list (keys, no-list mode, resize) is in `ui.md`.
+0006; vocabulary (trigger, span, candidate, source, dismiss) is
+defined in `CONTEXT.md`. How the UI drives the list (keys, no-list
+mode, resize) is in `ui.md`.
 
 ## Engine
 
-A `Source` is a trigger plus the candidate list behind it; the four
-sources are phases 1-4 below. `Engine.Complete` tries sources in order
-and the first `Match` wins, so an earlier source's trigger cannot be
-shadowed by a later one added down the line.
+A `Source` is a trigger plus the candidate list behind it.
+`Engine.Complete` tries sources in order and the first `Match` wins,
+so an earlier source's trigger cannot be shadowed by a later one added
+down the line.
 
 Offsets are byte offsets throughout (`Match`'s span,
 `Result.Start`/`End`), since Go's regexp is byte-native; only the UI
@@ -40,12 +40,12 @@ generator-reconciled against upstream; see `protocol.md`.
 
 ## Sources
 
-**`Mentions` (phase 1)** ranks the live roster rather than a fixed
+**`Mentions`** ranks the live roster rather than a fixed
 list, reading `Users`/`Self` fresh on every `Candidates` call, so a
 join, a leave or an away change between keystrokes needs no change
 notification into this package.
 
-**`Commands` (phase 2)** triggers on the whole line rather than a
+**`Commands`** triggers on the whole line rather than a
 trailing word: `/` only opens the list as the first character typed.
 It filters `CommandTable` to the viewer's rank, read fresh from
 `Viewer` on every query so a `revalidated` rank change takes effect
@@ -53,7 +53,7 @@ without a hook into this package either. That filter is cosmetic, as
 upstream documents: the server is the only enforcement point, and
 hiding a command here only keeps the list from advertising a dead end.
 
-**`Emotes` (phase 3)** has no fields, unlike `Mentions` and
+**`Emotes`** has no fields, unlike `Mentions` and
 `Commands`: `emoteCodes` is static between builds, so there is nothing
 to read fresh. Its trigger needs whitespace or the line start
 immediately before `ng`/`tf` (RE2 has no lookbehind, so a leading
@@ -67,7 +67,7 @@ semantics of its own: the shared `Rank`'s subsequence tier already
 treats the gap as "anything", the same approximation upstream's
 fuzzysort gives it.
 
-**`Emoji` (phase 4)** is the same shape as `Emotes`, over
+**`Emoji`** is the same shape as `Emotes`, over
 `emojiCatalog` (`[]emoji{Name, Glyph}`) instead of `emoteCodes`. Its
 trigger is `\B:([+0-9a-z][-+_*0-9a-z]+)$`, upstream's own regex, where
 `\B` is what keeps `http://` closed and the two-character minimum is

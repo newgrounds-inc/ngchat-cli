@@ -25,17 +25,32 @@ the intent.
   frame-based animation (kitty 0.20+), so GIF and APNG play in kitty
   itself; Ghostty and WezTerm draw stills. Needs an emote code→image
   source from the site and a URL fetch path in the render layer.
-- **Soundboard**: first the narrated `X played Y` line and a `/sfx`
-  list; real audio investigated later with `CGO_ENABLED=0` as a hard
-  constraint on the static binary. Until then the narrated line shows
-  for a sound nobody heard: upstream tags it with `triggerId` so a
-  client that drops `playSoundboardTrigger` can hide the row too, and
-  this client decodes neither.
+- **Soundboard**: first the narrated `X played Y` line and `sfx`/`/sfx`
+  completion (catalog in upstream `src/shared/soundboard.ts`, same
+  generate-and-embed path as emotes and emoji); real audio investigated
+  later with `CGO_ENABLED=0` as a hard constraint on the static binary.
+  Until then the narrated line shows for a sound nobody heard: upstream
+  tags it with `triggerId` so a client that drops
+  `playSoundboardTrigger` can hide the row too, and this client decodes
+  neither.
+- **More completion sources**: bare-word nick completion at line start
+  (irssi style, lowest priority); semantic emote search (`eme`, hitting
+  the site's rate-limited search endpoint with a 250 ms debounce and
+  429 handling, plus dimmed `conveys` descriptions in emote rows if
+  ever exposed as static data); and giphy/youtube triggers once the
+  terminal can preview them.
 - **A `-plain` mode** for screen readers: no alternate screen and no
   redrawn status bar, each message printed once as a line, so the
   terminal's scrollback and a reader's speech queue both work. Today's
   view redraws the status bar on every typing event and the splash at
   30 fps (README, Accessibility).
+- **A config file** (`$XDG_CONFIG_HOME/ngchat/config.toml`) for
+  persistent settings (`NGCHAT_THEME`, `NGCHAT_SPLASH`,
+  `NGCHAT_NO_SPLASH`, `NGCHAT_TIMES`); until then the environment is
+  the config.
+- **More splash art**: the NG tank on its sunburst as a second `Art`
+  (rendered from the PWA icon in dual-color half-blocks), composed
+  above the wordmark when the terminal has truecolor and room.
 - Homebrew tap once Releases are steady.
 - **Sign and notarize the macOS binaries** (Developer ID). Today
   Gatekeeper refuses a browser-downloaded binary until the user runs
