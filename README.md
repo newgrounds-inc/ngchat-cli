@@ -29,7 +29,7 @@ Grab an archive for your platform from [Releases](../../releases), or
 build it with Go:
 
 ```sh
-go install github.com/newgrounds-inc/ngchat-cli/cmd/ngchat@v1.0.0-rc.18
+go install github.com/newgrounds-inc/ngchat-cli/cmd/ngchat@v1.0.0-rc.19
 ```
 
 Name the version: until `v1.0.0` is tagged, `@latest` still resolves to
