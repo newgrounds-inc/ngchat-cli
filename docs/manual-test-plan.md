@@ -52,7 +52,7 @@ to a public issue without reading it.
       killed too (exit 137); the binary is ad-hoc signed only. After
       `xattr -d` it runs from Finder and the shell, and logs in. README
       and roadmap updated.
-- [ ] `ngchat` with nothing stored plays the splash with a login form
+- [x] `ngchat` with nothing stored plays the splash with a login form
       under the wordmark: identity, then password (masked, identity
       kept above it), then a code. After login the caption walks
       `signing in…` → `connecting…` → `joining #general…` and the chat
@@ -98,7 +98,7 @@ to a public issue without reading it.
       site's message and a non-zero status.
 - [x] `ctrl+c` at any prompt exits quietly with status 130 and no error
       text.
-- [ ] Same at the TUI form, and `esc` at the password goes back to the
+- [x] Same at the TUI form, and `esc` at the password goes back to the
       identity with the previous one as the default. A terminal too
       small for the wordmark still shows the form; `-no-splash` shows
       it over a still wordmark.
