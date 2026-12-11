@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/newgrounds-inc/ngchat-cli/internal/emote"
 	"github.com/newgrounds-inc/ngchat-cli/internal/theme"
 )
 
@@ -498,6 +499,28 @@ func TestWideLayout(t *testing.T) {
 	}
 	if got := screen(tr); !slices.Equal(got, want) {
 		t.Errorf("screen =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestTimestampedMOTDEmoteFitsBody(t *testing.T) {
+	t.Setenv("TERM_PROGRAM", "")
+	images := emote.New()
+	tr := New(theme.Default())
+	tr.Resize(24, 30)
+	tr.SetOptions(Options{Images: images, CellWidth: 10, CellHeight: 20, ShowTimes: true})
+	tr.Append(Row{Kind: MOTD, At: when, HTML: "<span class='ng-emoticon-ngaSmile ng-emoticon'></span>"})
+	view, _ := images.Frame(tr.View())
+	imageRows := 0
+	for _, line := range strings.Split(view, "\n") {
+		if n := strings.Count(line, "\U0010eeee"); n != 0 {
+			if n != 17 {
+				t.Fatalf("image row spans %d cells, want 17", n)
+			}
+			imageRows++
+		}
+	}
+	if imageRows != 9 {
+		t.Fatalf("got %d image rows for 170 pixels, want 9", imageRows)
 	}
 }
 

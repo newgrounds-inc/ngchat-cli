@@ -620,29 +620,6 @@ func dated(r Row) bool {
 // wrapRow draws row i alone, without the day divider wrap may put
 // above it.
 func (t Transcript) wrapRow(i int) []string {
-	o := t.opts
-	if o.Images != nil && o.CellWidth > 0 && o.CellHeight > 0 {
-		room := t.vp.Width()
-		if t.wide() {
-			room -= 1 + t.gutter + lipgloss.Width(sep)
-			if o.ShowTimes {
-				room -= 7
-			}
-		}
-		if t.rows[i].Kind == MOTD {
-			room -= 5
-		}
-		t.st.body.EmoteMarker = func(code string) string {
-			grid, rows := o.Images.Grid(code, o.CellWidth, o.CellHeight, room, 200, t.rows[i].imageSequence)
-			if rows > 0 {
-				if rows == 1 {
-					return grid
-				}
-				return "\n" + grid + "\n"
-			}
-			return ""
-		}
-	}
 	if k := t.rows[i].Kind; k == MOTD || k == Card {
 		// The box needs a line per border, so neither layout's
 		// one-string-per-row drawing fits it; it only moves where it
@@ -654,10 +631,30 @@ func (t Transcript) wrapRow(i int) []string {
 		return t.boxed(t.rows[i], lead)
 	}
 	if !t.wide() {
+		t.fitEmotes(t.rows[i], t.vp.Width())
 		w := lipgloss.NewStyle().Width(t.vp.Width())
 		return strings.Split(w.Render(t.drawInline(t.rows[i])), "\n")
 	}
+	room := t.vp.Width() - 1 - t.gutter - lipgloss.Width(sep)
+	if t.opts.ShowTimes {
+		room -= 7
+	}
+	t.fitEmotes(t.rows[i], room)
 	return t.drawWide(i)
+}
+
+func (t *Transcript) fitEmotes(r Row, width int) {
+	o := t.opts
+	if o.Images == nil || o.CellWidth < 1 || o.CellHeight < 1 {
+		return
+	}
+	t.st.body.EmoteMarker = func(code string) string {
+		grid, rows := o.Images.Grid(code, o.CellWidth, o.CellHeight, width, 200, r.imageSequence)
+		if rows > 1 {
+			return "\n" + grid + "\n"
+		}
+		return grid
+	}
 }
 
 // stamp is the row's time in the reader's zone, or "" with times off.
@@ -859,6 +856,7 @@ func (t Transcript) boxed(r Row, lead string) []string {
 		if r.Kind == Card {
 			return cardLines(r.Text, width)
 		}
+		t.fitEmotes(r, width)
 		return strings.Split(lipgloss.NewStyle().Width(width).
 			Render(t.st.body.Text(r.HTML)), "\n")
 	}
