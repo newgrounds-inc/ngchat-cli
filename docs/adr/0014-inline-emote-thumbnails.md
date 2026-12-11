@@ -11,7 +11,9 @@ OSC 8 link. Wrapping moves the glyph as a unit. The UI replaces visible
 markers with Kitty placeholder cells and sends each thumbnail once
 through Bubble Tea. Session-scoped image IDs encode the foreground
 color, so the UI enables this path only in true color after a matching
-positive placeholder-feature reply. A terminal that ignores the probe
+positive placeholder-feature reply. Direct Ghostty sessions use the
+original graphics query because Ghostty 1.4.0 supports placeholders
+and answers that query. A terminal that ignores the probe
 can continue showing text indefinitely. The renderer deletes its own
 images on exit. See the [Kitty graphics protocol](https://sw.kovidgoyal.net/kitty/graphics-protocol/#unicode-placeholders).
 

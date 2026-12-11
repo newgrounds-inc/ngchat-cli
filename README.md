@@ -150,9 +150,9 @@ the notification.
 
 **Links** are clickable in terminals that support OSC 8 hyperlinks
 (kitty, foot, WezTerm, Ghostty, iTerm2, Windows Terminal, GNOME
-Terminal). **Emotes** use a single-row thumbnail when the binary includes
-the artwork and the terminal confirms Kitty Unicode placeholder support
-in true color. Otherwise they show as `:code:`. Use `-emote-images=off`
+Terminal). **Emotes** appear as single-row thumbnails in Kitty, direct
+Ghostty sessions, and other true-color terminals that confirm Kitty
+Unicode placeholder support. Otherwise they show as `:code:`. Use `-emote-images=off`
 for text throughout the transcript. The default is `auto`.
 
 The CLI includes the Newgrounds emote catalog. Classic sprites, standalone

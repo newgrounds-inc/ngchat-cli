@@ -52,6 +52,31 @@ func TestVisiblePlacements(t *testing.T) {
 	}
 }
 
+func TestDirectGhosttyProbe(t *testing.T) {
+	for _, tc := range []struct {
+		term, tmux, sty string
+		legacy          bool
+	}{
+		{"xterm-ghostty", "", "", true},
+		{"xterm-ghostty", "session", "", false},
+		{"xterm-ghostty", "", "session", false},
+		{"xterm-256color", "", "", false},
+	} {
+		t.Setenv("TERM", tc.term)
+		t.Setenv("TMUX", tc.tmux)
+		t.Setenv("STY", tc.sty)
+		s := New()
+		if got := strings.Contains(s.Probe(), "f=24;AAAA"); got != tc.legacy {
+			t.Errorf("%+v: unexpected probe %q", tc, s.Probe())
+		}
+		if s.Accept(s.base, false, []byte("OK")) != tc.legacy ||
+			s.Accept(s.base+1, false, []byte("OK")) ||
+			s.Accept(s.base, false, []byte("EINVAL")) {
+			t.Errorf("%+v: incorrect graphics reply handling", tc)
+		}
+	}
+}
+
 func TestChunkedTransfer(t *testing.T) {
 	var out strings.Builder
 	writeImage(&out, 1, make([]byte, 7000))

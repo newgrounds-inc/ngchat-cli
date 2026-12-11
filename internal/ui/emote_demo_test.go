@@ -13,6 +13,7 @@ import (
 )
 
 func TestDemoEmoteNegotiation(t *testing.T) {
+	t.Setenv("TERM", "xterm-256color")
 	const span = "<span class='ng-emoticon-ngDemo ng-emoticon'></span>"
 	for _, width := range []int{40, 100} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {

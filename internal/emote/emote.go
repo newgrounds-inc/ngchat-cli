@@ -12,6 +12,7 @@ import (
 	"io"
 	"io/fs"
 	"math/big"
+	"os"
 	"regexp"
 	"strings"
 )
@@ -25,10 +26,11 @@ var demoPNG []byte
 
 // Session owns one run's terminal image IDs and lazy transfers.
 type Session struct {
-	files fs.FS
-	codes map[string]string
-	ids   map[string]int
-	base  int
+	files         fs.FS
+	codes         map[string]string
+	ids           map[string]int
+	base          int
+	directGhostty bool
 }
 
 // New loads the embedded index. An empty catalog keeps rendering textual.
@@ -55,17 +57,24 @@ func New() *Session {
 	return &Session{
 		files: files, codes: index.Codes,
 		ids: make(map[string]int), base: 1 + int(seed.Int64()),
+		directGhostty: os.Getenv("TERM") == "xterm-ghostty" &&
+			os.Getenv("TMUX") == "" && os.Getenv("STY") == "",
 	}
 }
 
-// Probe asks for the specific placement feature used by this renderer.
+// Probe selects a graphics capability query for the current terminal.
 func (s *Session) Probe() string {
+	// Ghostty implements placeholders but older releases only answer the
+	// original graphics query. Send one RGB pixel without displaying it.
+	if s.directGhostty {
+		return fmt.Sprintf("\x1b_Ga=q,i=%d,s=1,v=1,f=24;AAAA\x1b\\", s.base)
+	}
 	return fmt.Sprintf("\x1b_Ga=q,i=%d,e=T,U=1\x1b\\", s.base)
 }
 
-// Accept matches only this run's positive placeholder capability reply.
+// Accept checks that the reply confirms the capability this session queried.
 func (s *Session) Accept(id int, virtual bool, payload []byte) bool {
-	return id == s.base && virtual && string(payload) == "OK"
+	return id == s.base && (virtual || s.directGhostty) && string(payload) == "OK"
 }
 
 const markerStart = "\x1b]8;;ngchat-emote:"
