@@ -111,6 +111,10 @@ func jsendFail(field, msg string) string {
 	return string(raw)
 }
 
+func lockoutBody(seconds int) string {
+	return fmt.Sprintf(`{"status":"fail","data":{"identity":["Too many login attempts. Please try again in %d seconds."],"retry_after":%d}}`, seconds, seconds)
+}
+
 func (fs *fakeSite) handle(w http.ResponseWriter, r *http.Request) {
 	fs.mu.Lock()
 	defer fs.mu.Unlock()
@@ -362,8 +366,10 @@ func TestLoginFailures(t *testing.T) {
 			jsendFail("undeliverable", "We cannot deliver a code to your email address."),
 			422, "We cannot deliver a code to your email address.", "undeliverable"},
 		{"lockout", 429,
-			jsendFail("identity", "Too many login attempts. Please try again in 57 seconds."),
+			lockoutBody(57),
 			429, "Too many login attempts. Please try again in 57 seconds.", "identity"},
+		{"group limiter", 429, jsendFail("throttle", "Too many requests."),
+			429, "Too many requests.", "throttle"},
 		{"jsend error", 500, `{"status":"error","message":"boom","code":500}`,
 			500, "boom", "error"},
 		{"html page", 502, `<html>bad gateway</html>`, 502, "Bad Gateway", ""},
@@ -387,6 +393,9 @@ func TestLoginFailures(t *testing.T) {
 			}
 			if tc.wantField != "" && !fail.Has(tc.wantField) {
 				t.Errorf("Has(%q) = false", tc.wantField)
+			}
+			if fail.Has("retry_after") {
+				t.Error("retry_after exposed as a validation message")
 			}
 		})
 	}

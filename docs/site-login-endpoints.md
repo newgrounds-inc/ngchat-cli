@@ -10,11 +10,15 @@ Responses use the site's JSend envelope:
 `{"status":"fail","data":{...}}`,
 `{"status":"error","message":"...","code":...}`.
 
-In every `fail` body, `data` is a map of field name to a **list** of
+In a `fail` body, each validation field in `data` holds a list of
 message strings, e.g.
 `{"identity":["These credentials do not match our records."]}`. The CLI
 prints the first message of whichever key it recognises and falls back
-to the first message of any key.
+to the first message of any other field. Both login endpoints return
+a `Retry-After` header in integer seconds on a 429. A login pipeline
+lockout also includes that wait in `data.retry_after`. The API group
+limiter uses the `throttle` message field. See the site's
+[login contract](https://github.com/newgrounds-inc/site/blob/HEAD/docs/api/Auth.md).
 
 The CLI keeps an in-memory cookie jar for the run. Only the
 `ng_remember` value is persisted (OS keyring, `0600` file fallback).
@@ -65,7 +69,7 @@ Outcomes:
 | 200 | success | `{"two_factor": "totp", "obfuscated_email": null}` | prompt for the authenticator code, or a recovery code |
 | 422 | fail | `{"identity": ["..."]}` or `{"password": ["..."]}` | show message, re-prompt from the password step (an empty password there is not sent; it returns to the identity prompt) |
 | 422 | fail | `{"undeliverable": ["..."]}` | show the message verbatim, exit; the account's email cannot receive a code and only support can fix it |
-| 429 | fail | `{"identity": ["Too many login attempts. Please try again in ..."]}` | show message verbatim, exit. No `retry_after` field; the human-readable wait is inside the message |
+| 429 | fail | `{"identity": ["Too many login attempts. Please try again in 45 seconds."], "retry_after": 45}` or `{"throttle": ["..."]}` | show the site's message and exit |
 | 403 | fail | `{"http": ["..."]}` | jar is already authenticated; should not happen with a fresh jar. Clear jar, re-prime, retry once |
 
 Not distinguishable, by design: an account set to "Login with: Email
@@ -105,7 +109,7 @@ Outcomes:
 | 200 | success | `{"user": {"id", "username"}}` | logged in; store `ng_remember` |
 | 422 | fail | `{"code": ["..."]}` or `{"recovery_code": ["..."]}` | re-prompt; after 3 failures restart from `login` |
 | 403 | fail | `{"http": ["..."]}` | no challenge in this session (expired, consumed, or the jar was reset): restart from `login` |
-| 429 | fail | `{"identity": ["Too many login attempts. ..."]}` | show message with the wait, exit |
+| 429 | fail | `{"identity": ["Too many login attempts. Please try again in 45 seconds."], "retry_after": 45}` or `{"throttle": ["..."]}` | show the site's message and exit |
 
 No resend endpoint. An emailed code expires after 1 hour; after that
 the site answers 422 and the CLI restarts from `login`.

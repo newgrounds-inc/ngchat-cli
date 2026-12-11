@@ -145,7 +145,7 @@ func TestLoginFlowExits(t *testing.T) {
 		want   string
 	}{
 		{"lockout", 429,
-			jsendFail("identity", "Too many login attempts. Please try again in 57 seconds."),
+			lockoutBody(57),
 			"Too many login attempts. Please try again in 57 seconds."},
 		{"undeliverable", 422,
 			jsendFail("undeliverable", "We cannot send a code to your email address."),
@@ -242,11 +242,11 @@ func TestLoginFlowTwoFactorLockoutExits(t *testing.T) {
 	fs := newFakeSite(t)
 	fs.login = twoFactorLogin("totp")
 	fs.twoFactor = func(map[string]any) (int, string) {
-		return 429, jsendFail("identity", "Too many login attempts. Please try again in 30 seconds.")
+		return 429, lockoutBody(30)
 	}
 	p := &scriptPrompter{lines: []string{"bob", "123456", "123456"}, secrets: []string{"pw"}}
 	_, err := Login(context.Background(), fs.site(t), p, &bytes.Buffer{})
-	if err == nil || !strings.Contains(err.Error(), "30 seconds") {
+	if err == nil || err.Error() != "Too many login attempts. Please try again in 30 seconds." {
 		t.Errorf("err = %v, want the lockout message", err)
 	}
 	if p.count("Code: ") != 1 {

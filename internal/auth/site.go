@@ -474,13 +474,19 @@ func (s *Site) do(ctx context.Context, method, path string, body, out any) error
 func failFields(env jsend) map[string][]string {
 	fields := map[string][]string{}
 	if env.Status == "fail" && len(env.Data) > 0 {
-		if json.Unmarshal(env.Data, &fields) == nil {
-			return fields
-		}
-		var loose map[string]any
-		if json.Unmarshal(env.Data, &loose) == nil {
-			for k, v := range loose {
-				fields[k] = []string{fmt.Sprint(v)}
+		var data map[string]json.RawMessage
+		if json.Unmarshal(env.Data, &data) == nil {
+			delete(data, "retry_after") // Lockout metadata, in seconds.
+			for key, raw := range data {
+				var messages []string
+				if json.Unmarshal(raw, &messages) == nil {
+					fields[key] = messages
+					continue
+				}
+				var value any
+				if json.Unmarshal(raw, &value) == nil {
+					fields[key] = []string{fmt.Sprint(value)}
+				}
 			}
 			return fields
 		}
