@@ -648,11 +648,10 @@ func (t *Transcript) fitEmotes(r Row, width int) {
 	if o.Images == nil || o.CellWidth < 1 || o.CellHeight < 1 {
 		return
 	}
+	t.st.body.InlineLead = !t.wide() && r.Kind != MOTD &&
+		(r.Kind != Server || o.ShowTimes)
 	t.st.body.EmoteMarker = func(code string) string {
-		grid, rows := o.Images.Grid(code, o.CellWidth, o.CellHeight, width, 200, r.imageSequence)
-		if rows > 1 {
-			return "\n" + grid + "\n"
-		}
+		grid, _ := o.Images.Grid(code, o.CellWidth, o.CellHeight, width, 200, r.imageSequence)
 		return grid
 	}
 }

@@ -502,6 +502,41 @@ func TestWideLayout(t *testing.T) {
 	}
 }
 
+func TestBlockEmoteStartsOnAvailableLine(t *testing.T) {
+	const span = "<span class='ng-emoticon-tfPls'></span>"
+	for _, tc := range []struct {
+		name   string
+		html   string
+		first  int
+		images int
+	}{
+		{"emote alone", span, 0, 1},
+		{"after text", "before" + span, 1, 1},
+		{"after line break", "before<br>" + span, 1, 1},
+		{"after whitespace", "before<br> " + span, 1, 1},
+		{"space-separated emotes", span + " " + span, 0, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tr := New(theme.Default())
+			tr.Resize(80, 30)
+			images := emote.New()
+			tr.SetOptions(Options{Images: images, CellWidth: 10, CellHeight: 20})
+			tr.Append(chat("bob", tc.html))
+			lines := strings.Split(tr.View(), "\n")
+			_, height := images.GridSize("tfPls", 10, 20, 70, 200)
+			if height < 2 {
+				t.Fatal("fixture must span multiple rows")
+			}
+			for i := tc.first; i < tc.first+height*tc.images; i++ {
+				if !strings.Contains(lines[i], "ngchat-grid:tfPls/") ||
+					!strings.Contains(plain(lines[i]), "│ ~") {
+					t.Fatalf("expected image at body start on line %d, got %q", i, lines[i])
+				}
+			}
+		})
+	}
+}
+
 func TestTimestampedMOTDEmoteFitsBody(t *testing.T) {
 	t.Setenv("TERM_PROGRAM", "")
 	images := emote.New()

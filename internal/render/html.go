@@ -6,6 +6,7 @@
 package render
 
 import (
+	"bytes"
 	"image/color"
 	"os"
 	"regexp"
@@ -13,6 +14,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	xansi "github.com/charmbracelet/x/ansi"
 	"golang.org/x/net/html"
 
 	"github.com/newgrounds-inc/ngchat-cli/internal/theme"
@@ -30,7 +32,9 @@ var keycap = regexp.MustCompile("([0-9#*])\ufe0f?\u20e3")
 type Palette struct {
 	Code, Link, Emote color.Color
 	// EmoteMarker returns a trusted layout marker, or empty for a text code.
-	EmoteMarker func(string) string
+	EmoteMarker func(code string) string
+	// InlineLead indicates that a stamp or speaker precedes the first cell.
+	InlineLead bool
 }
 
 // FromTheme maps theme roles onto the palette: links in secondary, as
@@ -117,7 +121,7 @@ func (p Palette) text(fragment string, plainKeycaps bool) string {
 	linkStyle := lipgloss.NewStyle().Foreground(p.Link).Underline(true)
 	emoteStyle := lipgloss.NewStyle().Foreground(p.Emote)
 	tok := html.NewTokenizer(strings.NewReader(fragment))
-	var out strings.Builder
+	var out bytes.Buffer
 	state := styleState{codeColor: p.Code}
 	var links []*link
 
@@ -173,7 +177,7 @@ func (p Palette) text(fragment string, plainKeycaps bool) string {
 				if code := emoteCode(t); code != "" {
 					if p.EmoteMarker != nil {
 						if mark := p.EmoteMarker(code); mark != "" {
-							out.WriteString(mark)
+							writeEmote(&out, mark, p.InlineLead)
 							continue
 						}
 					}
@@ -216,6 +220,24 @@ func (p Palette) text(fragment string, plainKeycaps bool) string {
 		}
 	}
 	return strings.TrimRight(out.String(), "\n \t")
+}
+
+func writeEmote(out *bytes.Buffer, mark string, inlineLead bool) {
+	if !strings.ContainsRune(mark, '\n') {
+		out.WriteString(mark)
+		return
+	}
+	// A block can reuse a whitespace-only line. Drop its indentation so
+	// the first row starts in the same column as the rest of the image.
+	line := bytes.LastIndexByte(out.Bytes(), '\n') + 1
+	if strings.TrimSpace(xansi.Strip(string(out.Bytes()[line:]))) == "" {
+		out.Truncate(line)
+	}
+	if out.Len() > line || (line == 0 && inlineLead) {
+		out.WriteByte('\n')
+	}
+	out.WriteString(mark)
+	out.WriteByte('\n')
 }
 
 // attr fetches an attribute value from a token.
