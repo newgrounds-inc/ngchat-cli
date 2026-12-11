@@ -124,6 +124,10 @@ or `tf` completes NG emote codes, and `:` completes emoji with the
 glyph beside each name. `tab`, `shift+tab` or the arrows move through
 the list, `enter` accepts, `esc` closes.
 
+On macOS, Terminal.app can show extra space after emoji such as 🏋️‍♀️
+in both chat messages and the completion list. Ghostty displays the
+same emoji with the expected spacing.
+
 **Commands.** `/who` lists who is here (mods marked `@`, away users
 dimmed), `/keys` shows the keys, and `/quit` leaves; those three stay
 on your machine. Everything else (`/me`, `/slap`, `/dm`, `/roll`, …)

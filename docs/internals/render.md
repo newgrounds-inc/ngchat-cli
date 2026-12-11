@@ -40,6 +40,13 @@ because the only signal available (DEC 2027 support, which Bubble Tea
 queries to choose its width method) is absent on terminals that
 combine fine, so the fallback would lose tones where nothing is wrong.
 
+Terminal.app combines joined emoji but can leave a visible gap after
+them in the transcript and completion list. Bubble Tea waits for a
+DEC 2027 mode report before switching to grapheme widths. The macOS
+pass found the expected spacing in Ghostty. A supported way to select
+the width method is tracked in
+[Bubble Tea #1931](https://github.com/charmbracelet/bubbletea/issues/1931).
+
 On Windows without `WT_SESSION`, `TERM_PROGRAM` or `TERM`, message text
 uses the base digit, `#` or `*` for keycap emoji. Classic conhost can
 display the keycap components in separate cells, displacing the roster
