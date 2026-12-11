@@ -71,6 +71,7 @@ func main() {
 		"opening animation: random, none, or a name (overrides NGCHAT_SPLASH)")
 	showVersion := flag.Bool("version", false, "print version and exit")
 	emoteImages := flag.String("emote-images", "auto", "inline emote artwork: auto or off")
+	emoteScale := flag.Float64("emote-scale", 0, "display pixels per emote pixel (0 estimates from cell height)")
 	flag.Usage = usage
 	flag.Parse()
 	info, _ := rtdebug.ReadBuildInfo()
@@ -119,6 +120,9 @@ func main() {
 	if *emoteImages != "auto" && *emoteImages != "off" {
 		fatal(fmt.Errorf("unknown -emote-images value %q (use auto or off)", *emoteImages))
 	}
+	if *emoteScale != 0 && !(*emoteScale >= 0.25 && *emoteScale <= 8) {
+		fatal(fmt.Errorf("-emote-scale must be 0 (auto) or between 0.25 and 8"))
+	}
 	if err != nil {
 		fatal(err)
 	}
@@ -138,6 +142,7 @@ func main() {
 	logPath, err := runChat(ctx, chatOptions{
 		env: env, site: site, door: door,
 		emoteImages: *emoteImages == "auto",
+		emoteScale:  *emoteScale,
 		prepare: run.Options{
 			Env: env, Store: tuiStore, Site: site, Notices: door, Debug: *debug,
 			// The login leaves the jar authenticated, so the first mint
@@ -252,6 +257,7 @@ func logout(ctx context.Context, store credentialStore, site revoker,
 // chatOptions carries what runChat needs from the flags and environment.
 type chatOptions struct {
 	emoteImages bool
+	emoteScale  float64
 	env         run.Env
 	site        *auth.Site
 	// prepare is the run.Prepare step, run on the TUI's Start; door is
@@ -358,6 +364,7 @@ func runChat(ctx context.Context, opts chatOptions) (logPath string, err error) 
 		profile == colorprofile.TrueColor && term.IsTerminal(int(os.Stdout.Fd())) {
 		uiOpts.Images = emote.New()
 		if uiOpts.Images != nil {
+			uiOpts.Images.DisplayScale = opts.emoteScale
 			uiOpts.Images.SetSource(ctx, opts.env.WSURL)
 			defer uiOpts.Images.Close(os.Stdout)
 		}

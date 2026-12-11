@@ -12,8 +12,11 @@ terminal output. Kitty virtual placements follow those cells across
 redraws. Herdr can draw two colored samples per cell while native
 placeholder support is unconfirmed. True color is required. Cell sizes
 come from the terminal's pixel-size report with a 10 × 20 estimate until
-it arrives. Each image fits its native size, the available space and a
-200 × 200 pixel maximum. See the [Kitty graphics protocol](https://sw.kovidgoyal.net/kitty/graphics-protocol/#unicode-placeholders).
+it arrives. The grid reserves whole cells and pads the artwork's last
+partial cell with transparency. Each image fits its native logical size,
+the available space and a 200 × 200 logical pixel maximum. Without an
+explicit display scale, the client estimates backing scale in multiples
+of a 20-pixel line height. See the [Kitty graphics protocol](https://sw.kovidgoyal.net/kitty/graphics-protocol/#unicode-placeholders).
 
 ## Animation and caching
 
@@ -25,7 +28,8 @@ Failed downloads leave the still on screen. Popup previews use embedded
 images and require no request.
 
 The client composites GIF and WebP frames locally with their original
-timing and loop counts. This also works in terminals that support still
+timing and loop counts, holding delays of 10 ms or less for 100 ms to
+match browser playback. This also works in terminals that support still
 placements but have no native animation commands. Removing the last
 visible occurrence releases the decoded frames and terminal placement.
 Hidden spoilers, notifications and the headless smoke harness never

@@ -159,9 +159,11 @@ shrink when space is tight. Stills ship with the CLI. The first time an
 animated emote is visible, ngchat downloads its GIF or WebP from the chat
 server and caches it in the operating system's user cache.
 
-Kitty and Ghostty display the original artwork. Herdr panes can draw a
-lower-resolution animation with colored terminal cells. Other terminals
-that confirm Kitty placeholder support use native graphics. Use
+Kitty, Ghostty and graphics-enabled Herdr panes display the original
+artwork. The CLI estimates display scale from terminal cell height.
+Use `-emote-scale=2` for a 2× display or `-emote-scale=1` for one device
+pixel per artwork pixel. A Herdr pane without graphics confirmation
+uses colored terminal cells. Use
 `-emote-images=off` to keep emotes as `:code:`.
 
 ## Themes

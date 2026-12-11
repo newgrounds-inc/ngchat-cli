@@ -169,7 +169,11 @@ func (m *Movie) appendFrame(ctx context.Context, img image.Image, delay time.Dur
 	if err := encoder.Encode(&b, img); err != nil {
 		return err
 	}
-	end := max(20*time.Millisecond, delay)
+	// Chat in a browser holds zero and one-centisecond frames for 100 ms.
+	end := delay
+	if delay <= 10*time.Millisecond {
+		end = 100 * time.Millisecond
+	}
 	if len(m.ends) > 0 {
 		end += m.ends[len(m.ends)-1]
 	}

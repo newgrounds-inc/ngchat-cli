@@ -53,6 +53,19 @@ func TestAnimationTiming(t *testing.T) {
 	}
 }
 
+func TestShortAnimationDelays(t *testing.T) {
+	var m Movie
+	img := image.NewRGBA(image.Rect(0, 0, 1, 1))
+	for _, tc := range []struct{ delay, end int }{{0, 100}, {10, 200}, {11, 211}, {20, 231}} {
+		if err := m.appendFrame(t.Context(), img, time.Duration(tc.delay)*time.Millisecond); err != nil {
+			t.Fatal(err)
+		}
+		if got := m.ends[len(m.ends)-1].Milliseconds(); got != int64(tc.end) {
+			t.Fatalf("after %dms frame: cumulative end %dms, want %dms", tc.delay, got, tc.end)
+		}
+	}
+}
+
 func TestVerifiedAssetCache(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CACHE_HOME", dir)
@@ -90,6 +103,8 @@ func TestVerifiedAssetCache(t *testing.T) {
 
 func TestPopupAndHerdrFallback(t *testing.T) {
 	t.Setenv("TERM_PROGRAM", "herdr")
+	t.Setenv("TMUX", "")
+	t.Setenv("STY", "")
 	s := New()
 	s.SetSource(t.Context(), "wss://example.invalid/ws")
 	preview, rows := s.Grid("ngaSmile", 10, 20, 80, 20, 0)
@@ -105,5 +120,12 @@ func TestPopupAndHerdrFallback(t *testing.T) {
 	s.Frame("")
 	if s.NextLoad() != nil {
 		t.Fatal("offscreen movie scheduled")
+	}
+	if !strings.Contains(s.Probe(), "f=24;AAAA") || !s.Accept(s.base, false, []byte("OK")) {
+		t.Fatal("Herdr needs a graphics query with pixel data")
+	}
+	view, transfer = s.Frame(preview)
+	if !strings.Contains(transfer, "a=T,") || !strings.ContainsRune(view, '\U0010eeee') {
+		t.Fatal("confirmed Herdr pane should render the original image")
 	}
 }

@@ -27,6 +27,9 @@ var artwork []byte
 
 // Session owns one run's terminal image IDs and lazy transfers.
 type Session struct {
+	// DisplayScale is backing pixels per logical pixel. Zero estimates the
+	// scale from the terminal's cell height.
+	DisplayScale float64
 	ctx          context.Context
 	origin       string
 	placements   map[string]*placement
@@ -72,7 +75,7 @@ func New() *Session {
 		base:       1 + int(seed.Int64()),
 		dimensions: index.Dimensions, animations: index.Animations,
 		cellFallback: os.Getenv("TERM_PROGRAM") == "herdr",
-		legacyProbe: (os.Getenv("TERM") == "xterm-ghostty" ||
+		legacyProbe: (os.Getenv("TERM") == "xterm-ghostty" || os.Getenv("TERM_PROGRAM") == "herdr" ||
 			(os.Getenv("TERM_PROGRAM") == "ghostty" && os.Getenv("TERM") == "xterm-256color")) &&
 			os.Getenv("TMUX") == "" && os.Getenv("STY") == "",
 	}

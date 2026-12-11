@@ -38,7 +38,8 @@ func TestDemoEmoteNegotiation(t *testing.T) {
 			m = update.(Model)
 			update, _ = m.Update(imageWritten{})
 			m = update.(Model)
-			if got := m.content(); strings.Count(got, "\U0010eeee") != 4 || strings.Count(got, ":ngbSmile:") != 1 {
+			// Each 25-pixel sprite spans three 10px cells and two 20px rows.
+			if got := m.content(); strings.Count(got, "\U0010eeee") != 12 || strings.Count(got, ":ngbSmile:") != 1 {
 				t.Fatalf("visible, hidden or literal emote rendered incorrectly: %q", got)
 			}
 

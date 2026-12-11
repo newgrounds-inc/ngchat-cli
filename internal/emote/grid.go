@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"image/draw"
 	_ "image/jpeg"
 	"image/png"
 	"io/fs"
@@ -27,10 +28,14 @@ type placement struct {
 // Grid reserves the same footprint for the still and its animation.
 // A positive message number owns a playback clock. Zero is a popup preview.
 func (s *Session) Grid(code string, cellW, cellH, maxCols, maxRows int, message uint64) (string, int) {
-	cols, rows := s.GridSize(code, cellW, cellH, maxCols, maxRows)
+	cols, rows, scale := s.gridSize(code, cellW, cellH, maxCols, maxRows)
 	if rows == 0 {
 		return "", 0
 	}
+	// Pad in source pixels so fitting the final partial cell cannot stretch
+	// the artwork. The terminal scales this canvas to the reserved cells.
+	w := min(512, int(math.Ceil(float64(cols)*float64(cellW)/scale)))
+	h := min(512, int(math.Ceil(float64(rows)*float64(cellH)/scale)))
 	var grid strings.Builder
 	markerCells := strings.Repeat("~", cols)
 	// A two-cell sprite stays together at the end of a text line.
@@ -41,8 +46,8 @@ func (s *Session) Grid(code string, cellW, cellH, maxCols, maxRows int, message 
 		if row != 0 {
 			grid.WriteByte('\n')
 		}
-		fmt.Fprintf(&grid, "\x1b]8;;ngchat-grid:%s/%d/%d/%d/%d\x1b\\%s\x1b]8;;\x1b\\",
-			code, message, cols, rows, row, markerCells)
+		fmt.Fprintf(&grid, "\x1b]8;;ngchat-grid:%s/%d/%d/%d/%dx%d/%d\x1b\\%s\x1b]8;;\x1b\\",
+			code, message, cols, rows, w, h, row, markerCells)
 	}
 	return grid.String(), rows
 }
@@ -50,17 +55,29 @@ func (s *Session) Grid(code string, cellW, cellH, maxCols, maxRows int, message 
 // GridSize fits a preview's native pixel dimensions inside the available
 // cells, keeping its aspect ratio when the transcript or popup is narrow.
 func (s *Session) GridSize(code string, cellW, cellH, maxCols, maxRows int) (int, int) {
+	cols, rows, _ := s.gridSize(code, cellW, cellH, maxCols, maxRows)
+	return cols, rows
+}
+
+func (s *Session) gridSize(code string, cellW, cellH, maxCols, maxRows int) (int, int, float64) {
 	size := s.dimensions[code]
 	if size[0] < 1 || size[1] < 1 || cellW < 1 || cellH < 1 || maxCols < 1 || maxRows < 1 {
-		return 0, 0
+		return 0, 0, 0
 	}
-	scale := math.Min(1, math.Min(float64(maxCols)*float64(cellW)/float64(size[0]),
+	// Terminals report backing pixels. Estimate display scale from the cell
+	// height when the user has not supplied the monitor's scale factor.
+	density := s.DisplayScale
+	if density == 0 {
+		density = max(1, math.Round(float64(cellH)/20))
+	}
+	scale := math.Min(density, math.Min(float64(maxCols)*float64(cellW)/float64(size[0]),
 		float64(maxRows)*float64(cellH)/float64(size[1])))
-	return max(1, int(float64(size[0])*scale)/cellW), max(1, int(float64(size[1])*scale)/cellH)
+	return min(maxCols, max(1, int(math.Ceil(float64(size[0])*scale/float64(cellW))))),
+		min(maxRows, max(1, int(math.Ceil(float64(size[1])*scale/float64(cellH))))), scale
 }
 
 var gridMarker = regexp.MustCompile(regexp.QuoteMeta("\x1b]8;;ngchat-grid:") +
-	`(([A-Za-z0-9_]+)/(\d+)/(\d+)/(\d+))/(\d+)` + terminator +
+	`(([A-Za-z0-9_]+)/(\d+)/(\d+)/(\d+)/(\d+)x(\d+))/(\d+)` + terminator +
 	"(~*|🟪)" + regexp.QuoteMeta("\x1b]8;;") + terminator)
 
 func (s *Session) renderGrids(view string, transfer *strings.Builder) string {
@@ -76,17 +93,17 @@ func (s *Session) renderGrids(view string, transfer *strings.Builder) string {
 	used := make(map[string]bool)
 	view = gridMarker.ReplaceAllStringFunc(view, func(match string) string {
 		f := gridMarker.FindStringSubmatch(match)
-		if f[7] == "" {
+		if f[9] == "" {
 			return ""
 		}
 		key, code := f[1], f[2]
-		width := len(f[7])
-		if f[7] == "🟪" {
+		width := len(f[9])
+		if f[9] == "🟪" {
 			width = 2
 		}
 		cols, _ := strconv.Atoi(f[4])
 		rows, _ := strconv.Atoi(f[5])
-		row, _ := strconv.Atoi(f[6])
+		row, _ := strconv.Atoi(f[8])
 		frame := -1
 		var data []byte
 		p := s.placements[key]
@@ -116,6 +133,9 @@ func (s *Session) renderGrids(view string, transfer *strings.Builder) string {
 					return ":" + code + ":"
 				}
 			}
+			w, _ := strconv.Atoi(f[6])
+			h, _ := strconv.Atoi(f[7])
+			data = padArtwork(data, w, h)
 			if s.cellFallback {
 				p.lines = blockRows(data, cols, rows)
 			} else {
@@ -166,6 +186,25 @@ func (s *Session) renderGrids(view string, transfer *strings.Builder) string {
 func (s *Session) imageID() int {
 	s.nextID++
 	return 1 + (s.base+s.nextID)%0xfffffe
+}
+
+func padArtwork(data []byte, w, h int) []byte {
+	cfg, err := png.DecodeConfig(bytes.NewReader(data))
+	if err != nil || (w <= cfg.Width && h <= cfg.Height) {
+		return data
+	}
+	img, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		return data
+	}
+	canvas := image.NewNRGBA(image.Rect(0, 0, max(w, cfg.Width), max(h, cfg.Height)))
+	draw.Draw(canvas, img.Bounds(), img, img.Bounds().Min, draw.Src)
+	var buf bytes.Buffer
+	encoder := png.Encoder{CompressionLevel: png.BestSpeed}
+	if encoder.Encode(&buf, canvas) != nil {
+		return data
+	}
+	return buf.Bytes()
 }
 
 // NextFrame gives the next transition for images in the visible transcript.
