@@ -267,11 +267,46 @@ func TestUndoAcrossRecallAndSend(t *testing.T) {
 	}
 }
 
+func TestSingleRunePasteIsOneUndoStep(t *testing.T) {
+	m := typeText(sized(newModel(), 80, 24), "hello")
+	m = typeText(paste(m, "!"), "x")
+	for _, want := range []string{"hello!", "hello", ""} {
+		m = press(m, ctrl('z'))
+		if got := m.input.Value(); got != want {
+			t.Fatalf("undo = %q, want %q", got, want)
+		}
+	}
+}
+
+func TestUndoRedoRestoresRecallPosition(t *testing.T) {
+	for _, draft := range []string{"draft", "two"} {
+		t.Run(draft, func(t *testing.T) {
+			m := sized(newModel(), 80, 24)
+			m.sent.add("one")
+			m.sent.add("two")
+			m = typeText(m, draft)
+			for _, step := range []struct {
+				key  rune
+				want string
+			}{
+				{'p', "two"}, {'z', draft}, {'p', "two"},
+				{'z', draft}, {'y', "two"}, {'p', "one"},
+				{'n', "two"}, {'n', draft},
+			} {
+				m = press(m, ctrl(step.key))
+				if got := m.input.Value(); got != step.want {
+					t.Fatalf("ctrl+%c = %q, want %q", step.key, got, step.want)
+				}
+			}
+		})
+	}
+}
+
 // TestUndoCap keeps the newest maxUndo steps.
 func TestUndoCap(t *testing.T) {
 	var h draftHistory
 	for i := range maxUndo + 5 {
-		h.track(draftState{text: strings.Repeat("ab", i+1), col: 2 * (i + 1)})
+		h.track(draftState{text: strings.Repeat("ab", i+1), col: 2 * (i + 1)}, tea.PasteMsg{})
 	}
 	if len(h.undo) != maxUndo {
 		t.Errorf("kept %d steps, want %d", len(h.undo), maxUndo)

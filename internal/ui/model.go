@@ -432,7 +432,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// is the one place to record it for ctrl+z, whichever path made it.
 	switch msg.(type) {
 	case tea.KeyPressMsg, tea.PasteMsg:
-		m.edits.track(m.input.state())
+		m.edits.track(m.draftState(), msg)
 	}
 	// The draft grows and shrinks as it wraps, from any path that sets
 	// it; the transcript gives up or takes back the rows here, once.
@@ -802,7 +802,7 @@ func (m *Model) edit(msg tea.Msg) tea.Cmd {
 // the draft stays as is. Like any change to the draft it resumes
 // following and recomputes the completion list.
 func (m *Model) undoDraft(redo bool) {
-	cur := m.input.state()
+	cur := m.draftState()
 	var s draftState
 	var ok bool
 	if redo {
@@ -812,6 +812,10 @@ func (m *Model) undoDraft(redo bool) {
 	}
 	if !ok {
 		return
+	}
+	if s.recallDepth != cur.recallDepth {
+		m.sent.scratch[m.sent.at] = cur.text
+		m.sent.at = len(m.sent.sent) - s.recallDepth
 	}
 	m.input.SetValue(s.text)
 	m.input.SetCursor(s.col)

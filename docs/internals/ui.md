@@ -67,7 +67,9 @@ of the help row, over the hints or the banner, reversed at the limit.
 `Update` records the draft after every key or paste (`track`), so
 typing, a paste, `ctrl+u`, a completion and a recalled message all
 become steps whichever path wrote them, and undo and redo set the last
-state seen so they are not recorded themselves. A run of typed letters
+state seen so they are not recorded themselves. Undo and redo restore
+the position in sent-message recall along with the text and cursor.
+Even a one-character paste is a separate step. A run of typed letters
 (up to a space) or of backspaces is one step; a cursor move ends the
 run; an edit after an undo drops redo; a send resets the history rather
 than letting undo reach into a message that has gone out. It is the run's

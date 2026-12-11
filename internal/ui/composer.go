@@ -203,10 +203,17 @@ func (r *recall) walk(cur string, delta int) (string, bool) {
 type draftState struct {
 	text string
 	col  int
+	// Zero is the unsent draft, one is the newest recalled line.
+	recallDepth int
 }
 
-// state is the draft's text and cursor as one undo step records them.
-func (c composer) state() draftState { return draftState{c.Value(), c.Position()} }
+func (m Model) draftState() draftState {
+	s := draftState{text: m.input.Value(), col: m.input.Position()}
+	if m.sent.scratch != nil {
+		s.recallDepth = len(m.sent.sent) - m.sent.at
+	}
+	return s
+}
 
 // editKind names the one-rune edits that merge into a single undo step,
 // so a typed word or a run of backspaces undoes at once rather than a
@@ -247,15 +254,15 @@ type draftHistory struct {
 // one-rune typing or deleting, and drops redo, as any editor does. A
 // move of the cursor alone ends the run, so typing after moving away
 // and back is its own step.
-func (h *draftHistory) track(cur draftState) {
-	if cur.text == h.last.text {
+func (h *draftHistory) track(cur draftState, msg tea.Msg) {
+	if cur.text == h.last.text && cur.recallDepth == h.last.recallDepth {
 		if cur.col != h.last.col {
 			h.kind = editOther
 		}
 		h.last = cur
 		return
 	}
-	kind, spaced := classifyEdit(h.last, cur)
+	kind, spaced := classifyEdit(msg)
 	merge := kind != editOther && kind == h.kind && !spaced
 	if !merge {
 		h.undo = append(h.undo, h.last)
@@ -299,31 +306,21 @@ func (h *draftHistory) Redo(cur draftState) (draftState, bool) {
 // a send, which clears the draft.
 func (h *draftHistory) reset() { *h = draftHistory{} }
 
-// classifyEdit says whether from to to is one rune typed at the cursor,
-// one deleted behind it (backspace) or ahead of it (delete), and for an
-// insert whether the rune was a space, which starts a new step so undo
-// takes back a word at a time.
-func classifyEdit(from, to draftState) (kind editKind, spaced bool) {
-	a, b := []rune(from.text), []rune(to.text)
-	switch {
-	case len(b) == len(a)+1 && to.col == from.col+1 &&
-		from.col <= len(a) && b[from.col] == ' ' &&
-		slices.Equal(a[:from.col], b[:from.col]) &&
-		slices.Equal(a[from.col:], b[from.col+1:]):
-		return editInsert, true
-	case len(b) == len(a)+1 && to.col == from.col+1 &&
-		from.col <= len(a) &&
-		slices.Equal(a[:from.col], b[:from.col]) &&
-		slices.Equal(a[from.col:], b[from.col+1:]):
-		return editInsert, false
-	case len(b) == len(a)-1 && to.col == from.col-1 && from.col >= 1 &&
-		slices.Equal(a[:to.col], b[:to.col]) &&
-		slices.Equal(a[from.col:], b[to.col:]):
+// Only ordinary typing and deletion coalesce. A paste or a recalled line
+// can change a single character and still needs an undo step of its own.
+func classifyEdit(msg tea.Msg) (kind editKind, spaced bool) {
+	k, ok := msg.(tea.KeyPressMsg)
+	if !ok {
+		return editOther, false
+	}
+	switch k.String() {
+	case "backspace":
 		return editBackspace, false
-	case len(b) == len(a)-1 && to.col == from.col && from.col < len(a) &&
-		slices.Equal(a[:from.col], b[:from.col]) &&
-		slices.Equal(a[from.col+1:], b[from.col:]):
+	case "delete", "ctrl+d":
 		return editDelete, false
+	}
+	if utf8.RuneCountInString(k.Text) == 1 {
+		return editInsert, k.Text == " "
 	}
 	return editOther, false
 }
