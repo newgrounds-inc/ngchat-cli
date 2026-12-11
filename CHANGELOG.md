@@ -10,7 +10,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - `ctrl+z` / `ctrl+y` undo and redo edits to the draft, cursor
   included, so a message cleared by mistake comes back. A typed word
-  undoes as one step, and a send starts the history over.
+  undoes as one step, and a send starts the history over. Undo also
+  restores inline completion previews so Enter can accept them.
 - Site login: `ngchat login`, plus a prompt on the first run when
   nothing is stored (`ngchat logout` is unchanged). Takes a username or
   email address,

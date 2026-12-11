@@ -205,10 +205,17 @@ type draftState struct {
 	col  int
 	// Zero is the unsent draft, one is the newest recalled line.
 	recallDepth int
+	// A written preview still cycles the candidates for the original span.
+	preview *completionState
 }
 
 func (m Model) draftState() draftState {
 	s := draftState{text: m.input.Value(), col: m.input.Position()}
+	if cs := m.completion; cs != nil && cs.previewed {
+		// Navigation mutates the selection but leaves the candidates intact.
+		preview := *cs
+		s.preview = &preview
+	}
 	if m.sent.scratch != nil {
 		s.recallDepth = len(m.sent.sent) - m.sent.at
 	}

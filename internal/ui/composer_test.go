@@ -267,6 +267,34 @@ func TestUndoAcrossRecallAndSend(t *testing.T) {
 	}
 }
 
+func TestUndoRedoCompletionPreview(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		next rune
+		want string
+	}{
+		{"undo", 0, "@alice "},
+		{"redo", 'y', "@alicia "},
+		{"cycle after undo", '\t', "@alicia "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, conn := completionModel()
+			m = typeText(sized(m, 80, 8), "@al")
+			m = press(keyTab(keyTab(m)), ctrl('z'))
+			switch tc.next {
+			case 'y':
+				m = press(m, ctrl('y'))
+			case '\t':
+				m = keyTab(m)
+			}
+			m = keyEnterC(m)
+			if got := m.input.Value(); got != tc.want || len(conn.sent) != 0 {
+				t.Fatalf("draft = %q, sent = %v, want draft %q", got, conn.sent, tc.want)
+			}
+		})
+	}
+}
+
 func TestSingleRunePasteIsOneUndoStep(t *testing.T) {
 	m := typeText(sized(newModel(), 80, 24), "hello")
 	m = typeText(paste(m, "!"), "x")

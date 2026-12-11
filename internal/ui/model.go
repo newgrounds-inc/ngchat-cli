@@ -800,7 +800,7 @@ func (m *Model) edit(msg tea.Msg) tea.Cmd {
 // undoDraft steps the draft back (redo: forward) through its edit
 // history, restoring the cursor with the text. With nothing to step to
 // the draft stays as is. Like any change to the draft it resumes
-// following and recomputes the completion list.
+// following. A restored inline preview keeps its original candidates.
 func (m *Model) undoDraft(redo bool) {
 	cur := m.draftState()
 	var s draftState
@@ -820,7 +820,13 @@ func (m *Model) undoDraft(redo bool) {
 	m.input.SetValue(s.text)
 	m.input.SetCursor(s.col)
 	m.tr.Follow()
-	m.recompute()
+	if s.preview == nil {
+		m.recompute()
+	} else {
+		preview := *s.preview
+		m.completion = &preview
+		m.relayout()
+	}
 }
 
 // SignedOut reports whether the client stopped because the site refused
