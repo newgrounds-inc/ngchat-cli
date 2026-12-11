@@ -155,6 +155,129 @@ func TestRecall(t *testing.T) {
 	}
 }
 
+func plainKey(code rune) tea.KeyPressMsg { return tea.KeyPressMsg{Code: code} }
+
+// TestUndoRestoresClearedDraft is the case ctrl+z exists for: a long
+// draft deleted in one go comes back whole, and ctrl+y clears it again.
+func TestUndoRestoresClearedDraft(t *testing.T) {
+	long := strings.Repeat("word ", 40) + "end"
+	m := sized(newModel(), 80, 24)
+	m = paste(m, long)
+	m = press(m, ctrl('u'))
+	if m.input.Value() != "" {
+		t.Fatalf("ctrl+u left %q", m.input.Value())
+	}
+	m = press(m, ctrl('z'))
+	if m.input.Value() != long {
+		t.Fatalf("undo = %q, want the whole draft back", m.input.Value())
+	}
+	m = press(m, ctrl('y'))
+	if m.input.Value() != "" {
+		t.Fatalf("redo = %q, want it cleared again", m.input.Value())
+	}
+	m = press(m, ctrl('z'))
+	if m.input.Value() != long {
+		t.Fatalf("second undo = %q, want the draft back", m.input.Value())
+	}
+}
+
+// TestUndoSteps: typing undoes a word at a time, a run of backspaces is
+// one step, both ends stop quietly, and a new edit drops redo.
+func TestUndoSteps(t *testing.T) {
+	m := typeText(sized(newModel(), 80, 24), "hello world")
+	for i, s := range []struct {
+		key  tea.KeyPressMsg
+		want string
+	}{
+		{ctrl('z'), "hello"},
+		{ctrl('z'), ""},
+		{ctrl('z'), ""}, // oldest end: stays
+		{ctrl('y'), "hello"},
+		{ctrl('y'), "hello world"},
+		{ctrl('y'), "hello world"}, // newest end: stays
+	} {
+		if m = press(m, s.key); m.input.Value() != s.want {
+			t.Fatalf("step %d: draft = %q, want %q", i, m.input.Value(), s.want)
+		}
+	}
+
+	t.Run("backspaces", func(t *testing.T) {
+		m := typeText(sized(newModel(), 80, 24), "abc")
+		for range 3 {
+			m = press(m, plainKey(tea.KeyBackspace))
+		}
+		if m.input.Value() != "" {
+			t.Fatalf("backspaces left %q", m.input.Value())
+		}
+		if m = press(m, ctrl('z')); m.input.Value() != "abc" {
+			t.Errorf("undo = %q, want the three backspaces undone at once", m.input.Value())
+		}
+		if m = press(m, ctrl('z')); m.input.Value() != "" {
+			t.Errorf("second undo = %q, want the typing undone", m.input.Value())
+		}
+	})
+
+	t.Run("new edit drops redo", func(t *testing.T) {
+		m := typeText(sized(newModel(), 80, 24), "ab")
+		m = press(m, ctrl('z'))
+		m = typeText(m, "x")
+		if m = press(m, ctrl('y')); m.input.Value() != "x" {
+			t.Errorf("redo after a new edit = %q, want x", m.input.Value())
+		}
+	})
+}
+
+// TestUndoRestoresCursor: the cursor goes back with the text, so an
+// edit in the middle of a draft undoes in the middle.
+func TestUndoRestoresCursor(t *testing.T) {
+	m := typeText(sized(newModel(), 80, 24), "abcd")
+	m = press(press(m, plainKey(tea.KeyLeft)), plainKey(tea.KeyLeft))
+	m = typeText(m, "X")
+	if m.input.Value() != "abXcd" {
+		t.Fatalf("draft = %q, want abXcd", m.input.Value())
+	}
+	m = press(m, ctrl('z'))
+	if m.input.Value() != "abcd" || m.input.Position() != 2 {
+		t.Errorf("undo = %q at %d, want abcd at 2", m.input.Value(), m.input.Position())
+	}
+	m = press(m, ctrl('y'))
+	if m.input.Value() != "abXcd" || m.input.Position() != 3 {
+		t.Errorf("redo = %q at %d, want abXcd at 3", m.input.Value(), m.input.Position())
+	}
+}
+
+// TestUndoAcrossRecallAndSend: a recalled message replaces the draft as
+// a step ctrl+z takes back, and a send ends the history, so undo never
+// resurrects a message that has gone out.
+func TestUndoAcrossRecallAndSend(t *testing.T) {
+	conn := &fakeConn{}
+	m := sized(newModel(), 80, 24)
+	m.conn = conn
+	m = keyEnterC(typeText(m, "sent"))
+	if m = press(m, ctrl('z')); m.input.Value() != "" {
+		t.Fatalf("undo after a send = %q, want the draft left empty", m.input.Value())
+	}
+	m = typeText(m, "draft")
+	m = press(m, ctrl('p'))
+	if m.input.Value() != "sent" {
+		t.Fatalf("recall = %q, want sent", m.input.Value())
+	}
+	if m = press(m, ctrl('z')); m.input.Value() != "draft" {
+		t.Errorf("undo after recall = %q, want the draft back", m.input.Value())
+	}
+}
+
+// TestUndoCap keeps the newest maxUndo steps.
+func TestUndoCap(t *testing.T) {
+	var h draftHistory
+	for i := range maxUndo + 5 {
+		h.track(draftState{text: strings.Repeat("ab", i+1), col: 2 * (i + 1)})
+	}
+	if len(h.undo) != maxUndo {
+		t.Errorf("kept %d steps, want %d", len(h.undo), maxUndo)
+	}
+}
+
 // TestRecallEmpty: with nothing sent, the keys leave the draft alone.
 func TestRecallEmpty(t *testing.T) {
 	m := typeText(sized(newModel(), 80, 24), "hi")

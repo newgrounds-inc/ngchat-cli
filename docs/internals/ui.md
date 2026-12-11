@@ -63,6 +63,16 @@ but a test that branches from one model must not read it after.
 Within 500 of the limit `helpLine` puts the counter at the right end
 of the help row, over the hints or the banner, reversed at the limit.
 
+`ctrl+z`/`ctrl+y` undo and redo the draft's own text (`draftHistory`).
+`Update` records the draft after every key or paste (`track`), so
+typing, a paste, `ctrl+u`, a completion and a recalled message all
+become steps whichever path wrote them, and undo and redo set the last
+state seen so they are not recorded themselves. A run of typed letters
+(up to a space) or of backspaces is one step; a cursor move ends the
+run; an edit after an undo drops redo; a send resets the history rather
+than letting undo reach into a message that has gone out. It is the run's
+only, like recall's.
+
 `ctrl+p`/`ctrl+n` walk what was sent (`recall`), newest first, like a
 shell; not up/down on an empty draft, which are the mouse wheel. The
 walk edits a scratch copy with the draft at its end, so an edit to a

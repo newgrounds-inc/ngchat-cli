@@ -55,7 +55,7 @@ const (
 // theme swap touches nothing below this. The transcript's own rows are
 // styled by internal/transcript from the same theme.
 type styles struct {
-	status, event, help, away, pick lipgloss.Style
+	status, event, help, away, pick   lipgloss.Style
 	rosterUser, rosterMod, rosterSelf lipgloss.Style
 	// input styles the login form's field; composer, the message draft.
 	input    textinput.Styles
@@ -264,6 +264,9 @@ type Model struct {
 	input composer
 	// sent is what ctrl+p and ctrl+n walk back through.
 	sent recall
+	// edits is what ctrl+z and ctrl+y undo and redo: the draft's own
+	// text, where sent is the messages already gone.
+	edits draftHistory
 	// ready is set by the first WindowSizeMsg; until then there is no
 	// layout to draw.
 	ready bool
@@ -425,6 +428,12 @@ func (m *Model) setTheme(t theme.Theme) {
 // after every message, since keys, focus and resizes can all change it.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m, cmd := m.update(msg)
+	// Every change to the draft comes in on a key or a paste, so this
+	// is the one place to record it for ctrl+z, whichever path made it.
+	switch msg.(type) {
+	case tea.KeyPressMsg, tea.PasteMsg:
+		m.edits.track(m.input.state())
+	}
 	// The draft grows and shrinks as it wraps, from any path that sets
 	// it; the transcript gives up or takes back the rows here, once.
 	if m.ready && m.tr.Height() != m.viewportHeight() {
@@ -543,6 +552,13 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		case "f1":
 			m.pushKeys()
 			return m, nil
+		case "ctrl+z", "ctrl+y":
+			// The editor pair, on the draft's text: not the recall
+			// walk, which ctrl+p and ctrl+n keep. In raw mode the
+			// terminal hands ctrl+z over as a key rather than
+			// suspending the process.
+			m.undoDraft(msg.String() == "ctrl+y")
+			return m, nil
 		case "ctrl+p", "ctrl+n":
 			// Not up/down on an empty draft, as some clients do: there
 			// the arrows are the mouse wheel, and recall would hijack
@@ -600,6 +616,7 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 				m.sent.add(text)
 				m.pushWho()
 				m.input.Reset()
+				m.edits.reset()
 				m.recompute()
 				return m, nil
 			}
@@ -607,6 +624,7 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 				m.sent.add(text)
 				m.pushKeys()
 				m.input.Reset()
+				m.edits.reset()
 				m.recompute()
 				return m, nil
 			}
@@ -620,6 +638,7 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 			}
 			m.sent.add(text)
 			m.input.Reset()
+			m.edits.reset()
 			// Sending resumes following, as on the web: the reply is
 			// about to land at the bottom and the sender wants to see it.
 			m.tr.Follow()
@@ -776,6 +795,28 @@ func (m *Model) edit(msg tea.Msg) tea.Cmd {
 	}
 	m.recompute()
 	return cmd
+}
+
+// undoDraft steps the draft back (redo: forward) through its edit
+// history, restoring the cursor with the text. With nothing to step to
+// the draft stays as is. Like any change to the draft it resumes
+// following and recomputes the completion list.
+func (m *Model) undoDraft(redo bool) {
+	cur := m.input.state()
+	var s draftState
+	var ok bool
+	if redo {
+		s, ok = m.edits.Redo(cur)
+	} else {
+		s, ok = m.edits.Undo(cur)
+	}
+	if !ok {
+		return
+	}
+	m.input.SetValue(s.text)
+	m.input.SetCursor(s.col)
+	m.tr.Follow()
+	m.recompute()
 }
 
 // SignedOut reports whether the client stopped because the site refused

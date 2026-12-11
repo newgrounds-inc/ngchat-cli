@@ -109,6 +109,7 @@ Press `f1`, or type `/keys`, for this list in the app:
 | `end` | jump to the newest message |
 | `home` | jump to the oldest, on an empty line |
 | `ctrl+p` / `ctrl+n` | recall earlier messages you sent, and back |
+| `ctrl+z` / `ctrl+y` | undo and redo edits to the message you are typing |
 | `ctrl+s` | reveal or hide spoilers |
 | `ctrl+t` | show or hide timestamps |
 | `ctrl+r` | show or hide the roster pane |
