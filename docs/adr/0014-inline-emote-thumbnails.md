@@ -17,18 +17,17 @@ images on exit. See the [Kitty graphics protocol](https://sw.kovidgoyal.net/kitt
 
 ## Regeneration
 
-List shortcodes cleared for redistribution in
-`internal/emote/approved.txt`, one per line. Run
+Run
 `NGCHAT_UPSTREAM=~/dev/ngchat go generate ./internal/emote` with
 Python 3.9+ and ImageMagick's `convert`. The generator reads the local
-checkout and embeds the revision in the archive. Identical thumbnails
+checkout's two shortcode lists, adds `ngrandom`, and embeds the upstream
+revision in the archive. Identical thumbnails
 share one PNG. The CLI needs neither tool at runtime. Generator fixtures
 run with `python3 -B -m unittest gen_test` in `internal/emote`.
 
 A local Linux/amd64 release-style build with all 1,182 upstream codes
 had 1,177 distinct thumbnails. The archive occupied 7,064,513 bytes,
 and the stripped binary grew about 6.84 MiB over the pre-feature build.
-The checked-in release catalog is empty pending asset approval. The
-loopback demo builds with the `ngchat_demo` tag to include an original
+The loopback demo builds with the `ngchat_demo` tag to include an original
 test image. Run `go test -tags ngchat_demo ./internal/ui` to exercise
 capability negotiation and the transcript with that image.

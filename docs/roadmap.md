@@ -21,9 +21,8 @@ the intent.
 
 ## After v1.0.0
 
-- **Inline emotes** have a Kitty renderer and an offline thumbnail
-  generator. Shipping upstream images awaits redistribution approval.
-  Animation, iTerm2, and sixel are follow-ups (ADR 0014).
+- **Inline emotes** ship with embedded static thumbnails. Animation,
+  iTerm2, and sixel are follow-ups (ADR 0014).
 - **Soundboard**: first the narrated `X played Y` line and `sfx`/`/sfx`
   completion (catalog in upstream `src/shared/soundboard.ts`, same
   generate-and-embed path as emotes and emoji); real audio investigated

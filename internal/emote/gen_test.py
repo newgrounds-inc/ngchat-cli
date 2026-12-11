@@ -42,15 +42,19 @@ class GeneratorTest(unittest.TestCase):
                 "images": ".ng-emoticon-photo {background:url(large.png)}"
                           ".ng-emoticon-wave {background:url(dank_memes_animated/w.gif)}",
                 "frames": ".ng-emoticon-wave-frame {background:url(frame.png)}",
-                "random": "",
+                "random": ".ng-emoticon-ngrandom {background:url(frame.png)}",
             }
             for kind, body in rules.items():
                 (css / f"chat-emoticon-{kind}.css").write_text(body)
             out = root / "catalog.zip"
-            codes = {"wave", "photo", "face"}
-            build(root, codes, out)
+            lib = root / "src/lib"
+            lib.mkdir()
+            (lib / "emoticons.json").write_text('["wave", "photo"]')
+            small = lib / "emoticons-small.json"
+            small.write_text('["face"]')
+            build(root, out)
             first = out.read_bytes()
-            build(root, codes, out)
+            build(root, out)
             self.assertEqual(out.read_bytes(), first)
             with zipfile.ZipFile(out) as archive:
                 index = json.loads(archive.read("index.json"))["codes"]
@@ -58,6 +62,7 @@ class GeneratorTest(unittest.TestCase):
                 for code, size in [("photo", (64, 32)), ("face", (25, 25))]:
                     png = archive.read(index[code] + ".png")
                     self.assertEqual(struct.unpack(">II", png[16:24]), size)
+            small.write_text('["missing"]')
             with self.assertRaises(ValueError):
-                build(root, {"missing"}, out)
+                build(root, out)
             self.assertEqual(out.read_bytes(), first)

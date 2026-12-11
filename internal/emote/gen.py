@@ -55,12 +55,15 @@ def thumbnail(source):
                                           "png:-"])
 
 
-def build(root, approved, output):
-    """Replace output only after all approved codes have been converted."""
+def build(root, output):
+    """Replace output after converting every code in the site's catalogs."""
     available = mappings(root)
+    expected = {"ngrandom"}
+    for filename in ("emoticons.json", "emoticons-small.json"):
+        expected.update(json.loads((root / "src/lib" / filename).read_text()))
     codes = {}
     blobs = {}
-    for code in sorted(approved):
+    for code in sorted(expected):
         if code not in available:
             raise ValueError(f"no upstream image mapping for {code}")
         data = thumbnail(available[code])
@@ -84,8 +87,6 @@ def build(root, approved, output):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--approved", type=Path, default=Path("approved.txt"))
     parser.add_argument("--output", type=Path, default=Path("art/catalog.zip"))
     args = parser.parse_args()
-    approved = set(args.approved.read_text().split())
-    build(Path(os.environ["NGCHAT_UPSTREAM"]).resolve(), approved, args.output)
+    build(Path(os.environ["NGCHAT_UPSTREAM"]).resolve(), args.output)

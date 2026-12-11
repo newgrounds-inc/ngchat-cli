@@ -21,8 +21,7 @@ card](docs/media/demo.gif)
   [See them all](docs/themes.md).
 
 [CHANGELOG.md](CHANGELOG.md) has what each release added, and the
-[roadmap](docs/roadmap.md) what is coming (emote sprites and channel
-switching among it).
+[roadmap](docs/roadmap.md) what is coming.
 
 ## Install
 
@@ -156,9 +155,8 @@ the artwork and the terminal confirms Kitty Unicode placeholder support
 in true color. Otherwise they show as `:code:`. Use `-emote-images=off`
 for text throughout the transcript. The default is `auto`.
 
-The release catalog currently contains no upstream artwork pending
-redistribution approval. Run `go run ./cmd/demo` in Kitty to see the
-demo room's original emote.
+The CLI includes the Newgrounds emote catalog. Classic sprites, standalone
+pictures, and stills from animated emotes work offline.
 
 ## Themes
 
