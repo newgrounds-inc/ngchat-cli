@@ -467,4 +467,3 @@ it passes there on both VMs.
       before the tag is pushed.
 - [ ] The production endpoints work with no env vars set: unset the
       three dev variables and log in against www.newgrounds.com.
-      
