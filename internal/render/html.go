@@ -29,6 +29,8 @@ var keycap = regexp.MustCompile("([0-9#*])\ufe0f?\u20e3")
 // beside a themed name.
 type Palette struct {
 	Code, Link, Emote color.Color
+	// EmoteMarker returns a trusted layout marker, or empty for a text code.
+	EmoteMarker func(string) string
 }
 
 // FromTheme maps theme roles onto the palette: links in secondary, as
@@ -102,10 +104,7 @@ func Text(fragment string) string { return defaultPalette.Text(fragment) }
 // tokenizer decodes entities, so "&#27;" is a live ESC by the time it is
 // text.
 //
-// Links become OSC 8 hyperlinks (see Hyperlink). Emote sprites
-// (<span class="ng-emoticon-...">) become ":code:" — the classes reference
-// site CSS sprites, not image URLs, so until the image pipeline lands the
-// code itself is the most faithful rendering.
+// Links become OSC 8 hyperlinks. Emote spans default to readable codes.
 func (p Palette) Text(fragment string) string {
 	// Classic Windows consoles can advance a cell for each keycap component,
 	// shifting everything to its right. Modern hosts advertise themselves.
@@ -172,6 +171,12 @@ func (p Palette) text(fragment string, plainKeycaps bool) string {
 				}
 			case "span":
 				if code := emoteCode(t); code != "" {
+					if p.EmoteMarker != nil {
+						if mark := p.EmoteMarker(code); mark != "" {
+							out.WriteString(mark)
+							continue
+						}
+					}
 					out.WriteString(emoteStyle.Render(":" + code + ":"))
 				}
 			}
@@ -226,14 +231,14 @@ func attr(t html.Token, name string) string {
 // emoteCode extracts the sprite short-code from an emoticon span, whose
 // title attribute carries it (class "ng-emoticon-<code> ng-emoticon").
 func emoteCode(t html.Token) string {
-	if !strings.Contains(attr(t, "class"), "ng-emoticon") {
-		return ""
-	}
-	if title := Line(attr(t, "title")); title != "" {
-		return title
-	}
 	for _, cls := range strings.Fields(Line(attr(t, "class"))) {
-		if code, ok := strings.CutPrefix(cls, "ng-emoticon-"); ok && code != "" {
+		code, ok := strings.CutPrefix(cls, "ng-emoticon-")
+		if ok || cls == "ng-emoticon" {
+			if title := Line(attr(t, "title")); title != "" {
+				return title
+			}
+		}
+		if ok && code != "" {
 			return code
 		}
 	}

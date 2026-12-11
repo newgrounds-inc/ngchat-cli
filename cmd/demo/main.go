@@ -132,7 +132,7 @@ func run(bin string, args []string) error {
 		if runtime.GOOS == "windows" {
 			bin += ".exe"
 		}
-		build := exec.Command("go", "build", "-o", bin, "./cmd/ngchat")
+		build := exec.Command("go", "build", "-tags", "ngchat_demo", "-o", bin, "./cmd/ngchat")
 		build.Stdout, build.Stderr = os.Stderr, os.Stderr
 		if err := build.Run(); err != nil {
 			return fmt.Errorf("building ngchat (run from the repo root, or pass -ngchat): %w", err)
@@ -290,7 +290,7 @@ var backfill = []struct{ who, kind, html string }{
 	{"glimmerjack", "meMessage", "glimmerjack slow claps"},
 	{"fernbot", "message", "try <code>coyote_time = 0.1</code> too, it forgives late jumps"},
 	{"nullsprite", "spoiler", "the twist is the narrator was the cursor the whole time"},
-	{"tofu_knight", "message", `that's clean <span class="ng-emoticon-ngaAgreed ng-emoticon" title="ngaAgreed"></span>`},
+	{"tofu_knight", "message", `that's clean <span class="ng-emoticon-ngDemo ng-emoticon" title="ngDemo"></span><span class="ng-emoticon-ngDemo ng-emoticon" title="ngDemo"></span>`},
 	{"moss_witch", "message", "@pixelpilot you still doing the soundtrack for the jam?"},
 }
 

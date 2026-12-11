@@ -94,6 +94,9 @@ func TestHyperlinkRejectsUnsafeTargets(t *testing.T) {
 }
 
 func TestPlainAndLine(t *testing.T) {
+	if got := Plain("a\U0010eeeeb"); got != "a\ufffdb" {
+		t.Errorf("untrusted image placeholder survived: %q", got)
+	}
 	in := "a\x1b[2Jb\nc\td\r"
 	if got, want := Plain(in), "a[2Jb\nc\td"; got != want {
 		t.Errorf("Plain = %q, want %q", got, want)

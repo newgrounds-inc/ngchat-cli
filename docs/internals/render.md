@@ -2,8 +2,10 @@
 
 The server ships finished HTML for each message, so this translates
 tags rather than reimplementing the site's formatter; unknown tags
-degrade to their text content. Emote spans become `:code:` because the
-classes reference CSS sprites, not image URLs.
+degrade to their text content. Emote spans become `:code:` unless the
+transcript supplies a marker for an embedded thumbnail. Notifications
+and the smoke harness always use the textual rendering. ADR 0014
+describes how markers survive wrapping and reach the terminal.
 
 ## Colors come from the caller's palette
 

@@ -21,10 +21,9 @@ the intent.
 
 ## After v1.0.0
 
-- **Kitty graphics** for memes and emote sprites. The protocol supports
-  frame-based animation (kitty 0.20+), so GIF and APNG play in kitty
-  itself; Ghostty and WezTerm draw stills. Needs an emote code→image
-  source from the site and a URL fetch path in the render layer.
+- **Inline emotes** have a Kitty renderer and an offline thumbnail
+  generator. Shipping upstream images awaits redistribution approval.
+  Animation, iTerm2, and sixel are follow-ups (ADR 0014).
 - **Soundboard**: first the narrated `X played Y` line and `sfx`/`/sfx`
   completion (catalog in upstream `src/shared/soundboard.ts`, same
   generate-and-embed path as emotes and emoji); real audio investigated

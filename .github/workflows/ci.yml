@@ -31,6 +31,16 @@ jobs:
           go-version-file: go.mod
       - run: go vet ./...
       - run: go test -race ./...
+      - run: go test -tags ngchat_demo ./internal/ui
+      - name: Check thumbnail generation with local fixtures
+        if: runner.os == 'Linux'
+        working-directory: internal/emote
+        run: |
+          if ! command -v convert >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y imagemagick
+          fi
+          python3 -B -m unittest gen_test
 
   # The built binary in a pseudo-terminal against loopback fakes (ADR
   # 0009): the exit, reconnect and terminal-mode rows of the manual test

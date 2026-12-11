@@ -19,11 +19,13 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	uv "github.com/charmbracelet/ultraviolet"
 	xansi "github.com/charmbracelet/x/ansi"
 
 	"github.com/newgrounds-inc/ngchat-cli/internal/auth"
 	"github.com/newgrounds-inc/ngchat-cli/internal/client"
 	"github.com/newgrounds-inc/ngchat-cli/internal/complete"
+	"github.com/newgrounds-inc/ngchat-cli/internal/emote"
 	"github.com/newgrounds-inc/ngchat-cli/internal/protocol"
 	"github.com/newgrounds-inc/ngchat-cli/internal/render"
 	"github.com/newgrounds-inc/ngchat-cli/internal/splash"
@@ -140,6 +142,8 @@ type completionState struct {
 
 // Options configures the UI beyond the client it wraps.
 type Options struct {
+	// Images owns terminal uploads for interactive true-color sessions.
+	Images *emote.Session
 	// Channel is the name shown in the status bar and placeholder.
 	Channel string
 	// Quiet suppresses the terminal bell and the desktop notification
@@ -191,11 +195,13 @@ type splashState struct {
 
 // Model is the Bubble Tea root model.
 type Model struct {
-	chat    *client.Client
-	conn    chatConn // chat behind the seam tests can fake; nil if chat is nil
-	channel string
-	quiet   bool
-	bell    io.Writer // where the BEL byte goes; the terminal in production
+	images    *emote.Session
+	imageView string
+	chat      *client.Client
+	conn      chatConn // chat behind the seam tests can fake; nil if chat is nil
+	channel   string
+	quiet     bool
+	bell      io.Writer // where the BEL byte goes; the terminal in production
 
 	// focused is false between a tea.BlurMsg and the next FocusMsg. It
 	// starts true, so a terminal that never reports focus keeps the
@@ -309,6 +315,7 @@ func New(chat *client.Client, opts Options) Model {
 	input := newComposer("message #"+opts.Channel+
 		" · / commands · @ names · : emoji", composerStyles(th))
 	m := Model{
+		images:  opts.Images,
 		chat:    chat,
 		channel: opts.Channel,
 		quiet:   opts.Quiet,
@@ -382,6 +389,9 @@ func waitEvent(ch <-chan client.Event) tea.Cmd {
 // Init implements tea.Model.
 func (m Model) Init() tea.Cmd {
 	cmds := []tea.Cmd{tick(), textinput.Blink}
+	if m.images != nil {
+		cmds = append(cmds, tea.Raw(m.images.Probe()))
+	}
 	switch start := m.start; {
 	case m.chat != nil:
 		cmds = append(cmds, waitEvent(m.chat.Events()))
@@ -440,11 +450,27 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.relayout()
 	}
 	m.syncAway()
+	if m.tr.Options().Images != nil && m.ready && m.door == nil &&
+		(m.splash == nil || !m.splash.fits) {
+		var upload string
+		m.imageView, upload = m.images.Frame(m.tr.View())
+		if upload != "" {
+			cmd = tea.Batch(cmd, tea.Raw(upload))
+		}
+	}
 	return m, cmd
 }
 
 func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case uv.KittyGraphicsEvent:
+		if m.images != nil && m.images.Accept(msg.Options.ID,
+			msg.Options.VirtualPlacement, msg.Payload) {
+			opts := m.tr.Options()
+			opts.Images = m.images
+			m.tr.SetOptions(opts)
+		}
+		return m, nil
 	case tea.FocusMsg:
 		m.focused = true
 		return m, nil
@@ -1648,7 +1674,10 @@ func (m Model) content() string {
 	// and push the layout off the bottom of the screen.
 	status = xansi.Truncate(status, max(0, m.width-2), "…")
 	help := m.helpLine()
-	middle := m.tr.View()
+	middle := m.imageView
+	if m.tr.Options().Images == nil {
+		middle = m.tr.View()
+	}
 	if n := m.listRows(); n >= 1 {
 		middle += "\n" + m.completionView(n)
 	}

@@ -151,8 +151,14 @@ the notification.
 
 **Links** are clickable in terminals that support OSC 8 hyperlinks
 (kitty, foot, WezTerm, Ghostty, iTerm2, Windows Terminal, GNOME
-Terminal). **Emotes** show as `:code:` for now; drawing them as images
-is on the roadmap.
+Terminal). **Emotes** use a single-row thumbnail when the binary includes
+the artwork and the terminal confirms Kitty Unicode placeholder support
+in true color. Otherwise they show as `:code:`. Use `-emote-images=off`
+for text throughout the transcript. The default is `auto`.
+
+The release catalog currently contains no upstream artwork pending
+redistribution approval. Run `go run ./cmd/demo` in Kitty to see the
+demo room's original emote.
 
 ## Themes
 

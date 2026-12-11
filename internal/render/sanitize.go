@@ -30,6 +30,9 @@ func Plain(s string) string {
 			return -1
 		case r >= 0x2066 && r <= 0x2069:
 			return -1
+		case r == '\U0010eeee':
+			// Only the UI may address terminal images with a Kitty placeholder.
+			return '\ufffd'
 		}
 		return r
 	}, s)

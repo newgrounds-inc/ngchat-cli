@@ -87,6 +87,8 @@ func TestText(t *testing.T) {
 			`<span class="ng-emoticon"></span>`, ""},
 		{"non-emote span passes through text",
 			`<span class="other">text</span>`, "text"},
+		{"unrelated class containing the marker",
+			`<span class="other-ng-emoticon" title="ngbSmile">text</span>`, "text"},
 	}
 
 	for _, tc := range tests {

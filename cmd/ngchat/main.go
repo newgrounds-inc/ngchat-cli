@@ -26,6 +26,7 @@ import (
 
 	"github.com/newgrounds-inc/ngchat-cli/internal/auth"
 	"github.com/newgrounds-inc/ngchat-cli/internal/client"
+	"github.com/newgrounds-inc/ngchat-cli/internal/emote"
 	"github.com/newgrounds-inc/ngchat-cli/internal/render"
 	"github.com/newgrounds-inc/ngchat-cli/internal/run"
 	"github.com/newgrounds-inc/ngchat-cli/internal/splash"
@@ -69,6 +70,7 @@ func main() {
 	splashFlag := flag.String("splash", "",
 		"opening animation: random, none, or a name (overrides NGCHAT_SPLASH)")
 	showVersion := flag.Bool("version", false, "print version and exit")
+	emoteImages := flag.String("emote-images", "auto", "inline emote artwork: auto or off")
 	flag.Usage = usage
 	flag.Parse()
 	info, _ := rtdebug.ReadBuildInfo()
@@ -114,6 +116,9 @@ func main() {
 	// a login form. The chat URL is checked inside Prepare, so a stale
 	// NGCHAT_WS_URL is kept off login and logout the same way.
 	look, lightLook, err := pickTheme(os.Getenv("NGCHAT_THEME"))
+	if *emoteImages != "auto" && *emoteImages != "off" {
+		fatal(fmt.Errorf("unknown -emote-images value %q (use auto or off)", *emoteImages))
+	}
 	if err != nil {
 		fatal(err)
 	}
@@ -132,6 +137,7 @@ func main() {
 	tuiStore := auth.Store{Notices: door}
 	logPath, err := runChat(ctx, chatOptions{
 		env: env, site: site, door: door,
+		emoteImages: *emoteImages == "auto",
 		prepare: run.Options{
 			Env: env, Store: tuiStore, Site: site, Notices: door, Debug: *debug,
 			// The login leaves the jar authenticated, so the first mint
@@ -245,8 +251,9 @@ func logout(ctx context.Context, store credentialStore, site revoker,
 
 // chatOptions carries what runChat needs from the flags and environment.
 type chatOptions struct {
-	env  run.Env
-	site *auth.Site
+	emoteImages bool
+	env         run.Env
+	site        *auth.Site
 	// prepare is the run.Prepare step, run on the TUI's Start; door is
 	// the login form its Login and Notices write to.
 	prepare run.Options
@@ -347,6 +354,13 @@ func runChat(ctx context.Context, opts chatOptions) (logPath string, err error) 
 	uiOpts := ui.Options{Channel: run.Channel, Quiet: opts.quiet,
 		Theme: opts.theme.ForProfile(profile), Splash: opts.splash,
 		Start: start, Door: opts.door, ShowTimes: opts.showTimes}
+	if opts.emoteImages && os.Getenv("NO_COLOR") == "" &&
+		profile == colorprofile.TrueColor && term.IsTerminal(int(os.Stdout.Fd())) {
+		uiOpts.Images = emote.New()
+		if uiOpts.Images != nil {
+			defer uiOpts.Images.Close(os.Stdout)
+		}
+	}
 	if opts.lightTheme.Name != "" {
 		uiOpts.LightTheme = opts.lightTheme.ForProfile(profile)
 	}

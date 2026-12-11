@@ -24,6 +24,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/newgrounds-inc/ngchat-cli/internal/emote"
 	"github.com/newgrounds-inc/ngchat-cli/internal/render"
 	"github.com/newgrounds-inc/ngchat-cli/internal/theme"
 )
@@ -131,6 +132,8 @@ type Row struct {
 
 // Options are the reader's display toggles.
 type Options struct {
+	// Images is set after the terminal confirms placeholder support.
+	Images         *emote.Session
 	RevealSpoilers bool
 	ShowTimes      bool
 }
@@ -366,6 +369,7 @@ func (t *Transcript) SetOptions(o Options) {
 	}
 	a := t.locate()
 	t.opts = o
+	t.setEmoteMarker()
 	// Before the first Resize there is nothing drawn; that Resize draws
 	// every row with the new options.
 	if t.sized {
@@ -381,8 +385,16 @@ func (t *Transcript) SetOptions(o Options) {
 // (Event, Error, Roster) keeps the colors it was rendered with.
 func (t *Transcript) SetTheme(th theme.Theme) {
 	t.st = newStyles(th)
+	t.setEmoteMarker()
 	if t.sized {
 		t.rebuild(t.locate())
+	}
+}
+
+func (t *Transcript) setEmoteMarker() {
+	t.st.body.EmoteMarker = nil
+	if t.opts.Images != nil {
+		t.st.body.EmoteMarker = t.opts.Images.Marker
 	}
 }
 
@@ -682,7 +694,7 @@ func (t Transcript) event(r Row) (string, bool) {
 	case Roster:
 		return r.Text, true
 	case Server:
-		return t.st.event.Render(t.st.body.Text(r.HTML)), true
+		return t.st.event.Render(t.body(r)), true
 	case Joined:
 		return t.st.event.Render(render.Line(r.Username) + " joined"), true
 	case Left:
@@ -732,7 +744,7 @@ func (t Transcript) drawInline(r Row) string {
 		return prefix + text
 	}
 	if r.Kind == Me || r.Kind == Slap {
-		return prefix + t.st.event.Render("* "+t.st.body.Text(r.HTML))
+		return prefix + t.st.event.Render("* ") + t.body(r)
 	}
 	speaker := t.nameStyle(r).Render("<" + render.Line(r.Username) + ">")
 	if r.Kind == DM {
