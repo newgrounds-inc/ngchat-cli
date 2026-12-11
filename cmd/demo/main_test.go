@@ -2,6 +2,15 @@ package main
 
 import "testing"
 
+func TestFormatDemoText(t *testing.T) {
+	got := formatDemoText("ngaSmile ngbSmile! /ngaSmile ngbUnknown <tag> :fire:")
+	want := emoteSpan("ngaSmile") + " " + emoteSpan("ngbSmile") +
+		"! /ngaSmile ngbUnknown &lt;tag&gt; 🔥"
+	if got != want {
+		t.Fatalf("formatted message = %q, want %q", got, want)
+	}
+}
+
 // TestEmojify: known shortnames become their glyph, as the server's
 // joypixels pass makes them; anything else is left as typed.
 func TestEmojify(t *testing.T) {

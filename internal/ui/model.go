@@ -195,13 +195,17 @@ type splashState struct {
 
 // Model is the Bubble Tea root model.
 type Model struct {
-	images    *emote.Session
-	imageView string
-	chat      *client.Client
-	conn      chatConn // chat behind the seam tests can fake; nil if chat is nil
-	channel   string
-	quiet     bool
-	bell      io.Writer // where the BEL byte goes; the terminal in production
+	images       *emote.Session
+	imageView    string
+	cellW, cellH int
+	imageTimer   time.Time
+	imageWriting bool
+	pendingImage string
+	chat         *client.Client
+	conn         chatConn // chat behind the seam tests can fake; nil if chat is nil
+	channel      string
+	quiet        bool
+	bell         io.Writer // where the BEL byte goes; the terminal in production
 
 	// focused is false between a tea.BlurMsg and the next FocusMsg. It
 	// starts true, so a terminal that never reports focus keeps the
@@ -315,7 +319,8 @@ func New(chat *client.Client, opts Options) Model {
 	input := newComposer("message #"+opts.Channel+
 		" · / commands · @ names · : emoji", composerStyles(th))
 	m := Model{
-		images:  opts.Images,
+		images: opts.Images,
+		cellW:  10, cellH: 20,
 		chat:    chat,
 		channel: opts.Channel,
 		quiet:   opts.Quiet,
@@ -340,7 +345,11 @@ func New(chat *client.Client, opts Options) Model {
 	if chat != nil {
 		m.conn = chat
 	}
-	m.tr.SetOptions(transcript.Options{ShowTimes: opts.ShowTimes})
+	display := transcript.Options{ShowTimes: opts.ShowTimes, CellWidth: m.cellW, CellHeight: m.cellH}
+	if m.images != nil && m.images.CellFallback() {
+		display.Images = m.images
+	}
+	m.tr.SetOptions(display)
 	m.tr.SetToday(time.Now())
 	if opts.Splash != nil {
 		m.splash = &splashState{
@@ -390,7 +399,7 @@ func waitEvent(ch <-chan client.Event) tea.Cmd {
 func (m Model) Init() tea.Cmd {
 	cmds := []tea.Cmd{tick(), textinput.Blink}
 	if m.images != nil {
-		cmds = append(cmds, tea.Raw(m.images.Probe()))
+		cmds = append(cmds, tea.Raw(m.images.Probe()+xansi.WindowOp(xansi.RequestCellSizeWinOp)), tea.RequestTerminalVersion)
 	}
 	switch start := m.start; {
 	case m.chat != nil:
@@ -450,19 +459,61 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.relayout()
 	}
 	m.syncAway()
-	if m.tr.Options().Images != nil && m.ready && m.door == nil &&
-		(m.splash == nil || !m.splash.fits) {
-		var upload string
-		m.imageView, upload = m.images.Frame(m.tr.View())
+	if m.tr.Options().Images != nil && !m.imageWriting {
+		body := ""
+		if m.ready && m.door == nil && (m.splash == nil || !m.splash.fits) {
+			body = m.middleText()
+		}
+		view, upload := m.images.Frame(body)
 		if upload != "" {
-			cmd = tea.Batch(cmd, tea.Raw(upload))
+			m.imageWriting = true
+			m.pendingImage = view
+			cmd = tea.Batch(cmd, tea.Sequence(tea.Raw(upload), func() tea.Msg { return imageWritten{} }))
+		} else {
+			m.imageView = view
+		}
+		for load := m.images.NextLoad(); load != nil; load = m.images.NextLoad() {
+			work := load
+			cmd = tea.Batch(cmd, func() tea.Msg { return work() })
+		}
+		if at := m.images.NextFrame(); !at.IsZero() && (m.imageTimer.IsZero() || at.Before(m.imageTimer)) {
+			m.imageTimer = at
+			cmd = tea.Batch(cmd, tea.Tick(max(time.Millisecond, time.Until(at)), func(time.Time) tea.Msg { return imageTick{at} }))
 		}
 	}
 	return m, cmd
 }
 
+type imageTick struct{ at time.Time }
+type imageWritten struct{}
+
 func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case imageWritten:
+		m.imageWriting = false
+		m.imageView, m.pendingImage = m.pendingImage, ""
+		return m, nil
+	case imageTick:
+		if msg.at.Equal(m.imageTimer) {
+			m.imageTimer = time.Time{}
+		}
+		return m, nil
+	case emote.Loaded:
+		m.images.Finish(msg)
+		return m, nil
+	case tea.TerminalVersionMsg:
+		if m.images != nil && (m.tr.Options().Images == nil || m.images.CellFallback()) && m.images.Identify(msg.Name) {
+			return m, tea.Raw(m.images.Probe())
+		}
+		return m, nil
+	case uv.CellSizeEvent:
+		if msg.Width > 0 && msg.Height > 0 {
+			m.cellW, m.cellH = msg.Width, msg.Height
+			o := m.tr.Options()
+			o.CellWidth, o.CellHeight = m.cellW, m.cellH
+			m.tr.SetOptions(o)
+		}
+		return m, nil
 	case uv.KittyGraphicsEvent:
 		if m.images != nil && m.images.Accept(msg.Options.ID,
 			msg.Options.VirtualPlacement, msg.Payload) {
@@ -489,11 +540,15 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		return m, nil
 
 	case tea.WindowSizeMsg:
+		var cellSize tea.Cmd
+		if m.images != nil && m.ready {
+			cellSize = tea.Raw(xansi.WindowOp(xansi.RequestCellSizeWinOp))
+		}
 		m.width, m.height = msg.Width, msg.Height
 		m.layout(msg.Width, msg.Height)
 		m.fitSplash()
 		m.sizeDoor()
-		return m, nil
+		return m, cellSize
 
 	case promptMsg:
 		return m, tea.Batch(m.openDoor(msg), waitDoor(m.doorCh))
@@ -1280,7 +1335,12 @@ func (m Model) listRows() int {
 // from the viewport, or 0 when nothing is drawn.
 func (m Model) listHeight() int {
 	if n := m.listRows(); n >= 1 {
-		return n + 1
+		code, room := m.previewSpace(n)
+		extra := 0
+		if code != "" {
+			_, extra = m.images.GridSize(code, m.cellW, m.cellH, m.transcriptWidth(), room)
+		}
+		return n + 1 + extra
 	}
 	return 0
 }
@@ -1676,10 +1736,7 @@ func (m Model) content() string {
 	help := m.helpLine()
 	middle := m.imageView
 	if m.tr.Options().Images == nil {
-		middle = m.tr.View()
-	}
-	if n := m.listRows(); n >= 1 {
-		middle += "\n" + m.completionView(n)
+		middle = m.middleText()
 	}
 	if m.rosterVisible() {
 		middle = joinPane(middle, m.transcriptWidth(),
@@ -1792,17 +1849,23 @@ func (m Model) newBelow() string {
 	return s
 }
 
-// completionView draws the open completion list: a header row of key
-// hints (plus a "+N more" tail when candidates run past the window),
-// then n candidate rows from top. Every row is truncated to the
-// viewport's width so the screen stays exactly `height` lines.
-//
-// This is read-only: top is always valid by the time this runs because
-// every path that can change listRows or the candidate count —
-// layout's resize, cycleCompletion's own moves, recompute opening or
-// replacing the list — reclamps or resets top itself (clampWindow,
-// or a fresh top: 0). View must never mutate model state through the
-// completion pointer, so it does not clamp here too.
+func (m Model) middleText() string {
+	middle := m.tr.View()
+	if n := m.listRows(); n > 0 {
+		middle += "\n" + m.completionView(n)
+	}
+	return middle
+}
+
+func (m Model) previewSpace(n int) (string, int) {
+	if m.tr.Options().Images == nil || m.completion == nil || m.completion.res.Source != "emote" {
+		return "", 0
+	}
+	room := m.height - m.chrome() - n - 1 - 3
+	code := m.completion.res.Candidates[m.completion.index].Label
+	return code, room
+}
+
 func (m Model) completionView(n int) string {
 	cs := m.completion
 	w := m.transcriptWidth()
@@ -1812,6 +1875,11 @@ func (m Model) completionView(n int) string {
 	}
 	rows := make([]string, 0, n+1)
 	rows = append(rows, xansi.Truncate(m.st.help.Render(header), w, "…"))
+	if code, room := m.previewSpace(n); code != "" && room > 0 {
+		if preview, h := m.images.Grid(code, m.cellW, m.cellH, w, room, 0); h > 0 {
+			rows = append(rows, preview)
+		}
+	}
 	for i := 0; i < n; i++ {
 		idx := cs.top + i
 		rows = append(rows, m.completionRow(cs.res.Candidates[idx], idx == cs.index, w))

@@ -4,6 +4,7 @@ package emote
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"crypto/rand"
 	_ "embed"
 	"encoding/base64"
@@ -13,8 +14,10 @@ import (
 	"io/fs"
 	"math/big"
 	"os"
-	"regexp"
 	"strings"
+	"time"
+
+	"golang.org/x/mod/semver"
 )
 
 //go:generate python3 gen.py
@@ -22,15 +25,24 @@ import (
 //go:embed art/catalog.zip
 var artwork []byte
 
-var demoPNG []byte
-
 // Session owns one run's terminal image IDs and lazy transfers.
 type Session struct {
-	files         fs.FS
-	codes         map[string]string
-	ids           map[string]int
-	base          int
-	directGhostty bool
+	ctx          context.Context
+	origin       string
+	placements   map[string]*placement
+	visible      map[string]bool
+	movies       map[string]*Movie
+	loading      map[string]bool
+	retry        map[string]time.Time
+	nextID       int
+	nextFrame    time.Time
+	dimensions   map[string][2]int
+	animations   map[string]asset
+	files        fs.FS
+	codes        map[string]string
+	base         int
+	legacyProbe  bool
+	cellFallback bool
 }
 
 // New loads the embedded index. An empty catalog keeps rendering textual.
@@ -39,13 +51,14 @@ func New() *Session {
 	if err != nil {
 		return nil
 	}
-	var index struct{ Codes map[string]string }
+	var index struct {
+		Codes      map[string]string
+		Dimensions map[string][2]int
+		Animations map[string]asset
+	}
 	data, err := fs.ReadFile(files, "index.json")
 	if err != nil || json.Unmarshal(data, &index) != nil {
 		return nil
-	}
-	if len(demoPNG) > 0 {
-		index.Codes["ngDemo"] = "demo"
 	}
 	if len(index.Codes) == 0 {
 		return nil
@@ -56,8 +69,11 @@ func New() *Session {
 	}
 	return &Session{
 		files: files, codes: index.Codes,
-		ids: make(map[string]int), base: 1 + int(seed.Int64()),
-		directGhostty: os.Getenv("TERM") == "xterm-ghostty" &&
+		base:       1 + int(seed.Int64()),
+		dimensions: index.Dimensions, animations: index.Animations,
+		cellFallback: os.Getenv("TERM_PROGRAM") == "herdr",
+		legacyProbe: (os.Getenv("TERM") == "xterm-ghostty" ||
+			(os.Getenv("TERM_PROGRAM") == "ghostty" && os.Getenv("TERM") == "xterm-256color")) &&
 			os.Getenv("TMUX") == "" && os.Getenv("STY") == "",
 	}
 }
@@ -66,7 +82,7 @@ func New() *Session {
 func (s *Session) Probe() string {
 	// Ghostty implements placeholders but older releases only answer the
 	// original graphics query. Send one RGB pixel without displaying it.
-	if s.directGhostty {
+	if s.legacyProbe {
 		return fmt.Sprintf("\x1b_Ga=q,i=%d,s=1,v=1,f=24;AAAA\x1b\\", s.base)
 	}
 	return fmt.Sprintf("\x1b_Ga=q,i=%d,e=T,U=1\x1b\\", s.base)
@@ -74,63 +90,62 @@ func (s *Session) Probe() string {
 
 // Accept checks that the reply confirms the capability this session queried.
 func (s *Session) Accept(id int, virtual bool, payload []byte) bool {
-	return id == s.base && (virtual || s.directGhostty) && string(payload) == "OK"
+	ok := id == s.base && (virtual || s.legacyProbe) && string(payload) == "OK"
+	if ok && s.cellFallback {
+		s.cellFallback = false
+		clear(s.placements)
+	}
+	return ok
 }
 
-const markerStart = "\x1b]8;;ngchat-emote:"
-const markerEnd = "\x1b\\🟪\x1b]8;;\x1b\\"
+// CellFallback reports whether to use true-color half blocks while a Herdr
+// pane has yet to confirm support for graphics placements.
+func (s *Session) CellFallback() bool { return s.cellFallback }
 
-// Wrapping closes links before padding and reopens them with BEL on the
-// next line. An empty link at the margin owns no image cells.
+// Identify enables the original graphics probe when XTVERSION identifies a
+// placeholder-capable terminal behind a generic TERM value.
+func (s *Session) Identify(report string) bool {
+	if s.legacyProbe {
+		return false
+	}
+	fields := strings.FieldsFunc(strings.ToLower(report), func(r rune) bool { return r == ' ' || r == '(' || r == ')' })
+	if len(fields) != 2 {
+		return false
+	}
+	version := "v" + fields[1]
+	if !semver.IsValid(version) {
+		return false
+	}
+	switch fields[0] {
+	case "kitty":
+		if semver.Compare(version, "v0.28.0") < 0 {
+			return false
+		}
+	case "ghostty":
+		if semver.Compare(version, "v1.0.0") < 0 {
+			return false
+		}
+	default:
+		return false
+	}
+	s.legacyProbe = true
+	return true
+}
+
+// A wrapped OSC 8 link may finish with BEL or ST.
 const terminator = "(?:\x07|\x1b\\\\)"
 
-var marker = regexp.MustCompile(regexp.QuoteMeta(markerStart) +
-	"([a-zA-Z0-9_-]+)" + terminator + "(🟪?)" +
-	regexp.QuoteMeta("\x1b]8;;") + terminator)
-
-// Marker reserves an indivisible wide glyph during wrapping. Only the
-// transcript can create the private link surrounding it.
-func (s *Session) Marker(code string) string {
-	if s.codes[code] == "" {
-		return ""
-	}
-	return markerStart + code + markerEnd
-}
-
-// Frame replaces visible markers with cells and schedules each upload once.
-// The caller sends transfers through the UI's serialized terminal output.
+// Frame draws only the visible portions of image grids. The caller sends
+// transfers through the UI's serialized terminal output.
 func (s *Session) Frame(view string) (string, string) {
 	var transfer strings.Builder
-	view = marker.ReplaceAllStringFunc(view, func(match string) string {
-		fields := marker.FindStringSubmatch(match)
-		if fields[2] == "" {
-			return ""
-		}
-		code := fields[1]
-		name := s.codes[code]
-		id, ok := s.ids[name]
-		if !ok {
-			data := demoPNG
-			if name != "demo" {
-				var err error
-				data, err = fs.ReadFile(s.files, name+".png")
-				if err != nil {
-					return ":" + code + ":"
-				}
-			}
-			id = s.base + 1 + len(s.ids)
-			s.ids[name] = id
-			writeImage(&transfer, id, data)
-		}
-		return fmt.Sprintf("\x1b[38;2;%d;%d;%dm\U0010eeee\u0305\u0305\U0010eeee\u0305\u030d\x1b[39m",
-			id>>16, id>>8&255, id&255)
-	})
+	view = s.renderGrids(view, &transfer)
 	return view, transfer.String()
 }
 
-func writeImage(out *strings.Builder, id int, data []byte) {
+func writePlacement(out *strings.Builder, id, cols, rows int, data []byte) {
 	encoded := base64.StdEncoding.EncodeToString(data)
-	options := fmt.Sprintf("a=T,i=%d,U=1,c=2,r=1,f=100,q=2,", id)
+	options := fmt.Sprintf("a=T,i=%d,U=1,c=%d,r=%d,f=100,q=2,", id, cols, rows)
 	for len(encoded) > 0 {
 		n := min(4096, len(encoded))
 		more := 0
@@ -145,7 +160,17 @@ func writeImage(out *strings.Builder, id int, data []byte) {
 
 // Close releases only IDs assigned by this session after the TUI exits.
 func (s *Session) Close(out io.Writer) {
-	for _, id := range s.ids {
-		fmt.Fprintf(out, "\x1b_Ga=d,d=I,i=%d,q=2\x1b\\", id)
+	if s.cellFallback {
+		return
+	}
+	for _, p := range s.placements {
+		p.release(out)
+	}
+}
+
+func (p *placement) release(out io.Writer) {
+	fmt.Fprintf(out, "\x1b_Ga=d,d=I,i=%d,q=2\x1b\\", p.id)
+	if p.spare != 0 {
+		fmt.Fprintf(out, "\x1b_Ga=d,d=I,i=%d,q=2\x1b\\", p.spare)
 	}
 }

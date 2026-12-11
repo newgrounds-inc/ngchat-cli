@@ -1,35 +1,45 @@
-# 0014. Draw static emotes using Kitty Unicode placeholders
+# 0014. Draw inline emotes in terminal cells
 
-The chat server sends emote spans with a shortcode. Upstream CSS
-associates each code with a sprite crop, standalone picture, or still
-from an animation. The transcript owns wrapping, scrolling, and spoiler
-visibility. An image drawn at absolute screen coordinates would need to
-repeat that layout every time the roster, composer, or viewport moves.
+The server sends a shortcode in an emote span. The catalog associates
+that code with a sprite crop, a static image or a still from an animation.
+Completion shows the selected code's still. A transcript image uses the
+same dimensions throughout loading and playback so the reader's anchor
+survives the transition.
 
-The transcript reserves two columns with a wide glyph inside a private
-OSC 8 link. Wrapping moves the glyph as a unit. The UI replaces visible
-markers with Kitty placeholder cells and sends each thumbnail once
-through Bubble Tea. Session-scoped image IDs encode the foreground
-color, so the UI enables this path only in true color after a matching
-positive placeholder-feature reply. Direct Ghostty sessions use the
-original graphics query because Ghostty 1.4.0 supports placeholders
-and answers that query. A terminal that ignores the probe
-can continue showing text indefinitely. The renderer deletes its own
-images on exit. See the [Kitty graphics protocol](https://sw.kovidgoyal.net/kitty/graphics-protocol/#unicode-placeholders).
+The transcript lays out image rows before wrapping. Private OSC 8 links
+identify their cells through the viewport. Only visible cells become
+terminal output. Kitty virtual placements follow those cells across
+redraws. Herdr can draw two colored samples per cell while native
+placeholder support is unconfirmed. True color is required. Cell sizes
+come from the terminal's pixel-size report with a 10 × 20 estimate until
+it arrives. Each image fits its native size, the available space and a
+200 × 200 pixel maximum. See the [Kitty graphics protocol](https://sw.kovidgoyal.net/kitty/graphics-protocol/#unicode-placeholders).
 
-## Regeneration
+## Animation and caching
 
-Run
-`NGCHAT_UPSTREAM=~/dev/ngchat go generate ./internal/emote` with
-Python 3.9+ and ImageMagick's `convert`. The generator reads the local
-checkout's two shortcode lists, adds `ngrandom`, and embeds the upstream
-revision in the archive. Identical thumbnails
-share one PNG. The CLI needs neither tool at runtime. Generator fixtures
-run with `python3 -B -m unittest gen_test` in `internal/emote`.
+The compiled index supplies the public filename, size and SHA-256 of each
+animated original. The UI fetches visible transcript animations, up to
+two concurrently, from the chat origin's `/emotes/` directory. An atomic
+rename publishes verified bytes under `ngchat/emotes` in the user cache.
+Failed downloads leave the still on screen. Popup previews use embedded
+images and require no request.
 
-A local Linux/amd64 release-style build with all 1,182 upstream codes
-had 1,177 distinct thumbnails. The archive occupied 7,064,513 bytes,
-and the stripped binary grew about 6.84 MiB over the pre-feature build.
-The loopback demo builds with the `ngchat_demo` tag to include an original
-test image. Run `go test -tags ngchat_demo ./internal/ui` to exercise
-capability negotiation and the transcript with that image.
+The client composites GIF and WebP frames locally with their original
+timing and loop counts. This also works in terminals that support still
+placements but have no native animation commands. Removing the last
+visible occurrence releases the decoded frames and terminal placement.
+Hidden spoilers, notifications and the headless smoke harness never
+schedule a download.
+
+## Regeneration and demo
+
+Run `NGCHAT_UPSTREAM=~/dev/ngchat go generate ./internal/emote` with
+Python 3.9+ and ImageMagick. The generator reads both upstream shortcode
+lists and the CSS, adds `ngrandom`, and records the upstream revision.
+Identical previews share one entry. The generator retains an original
+JPEG or WebP when it fits the target and is smaller than the derived PNG.
+Run its fixtures with `python3 -B -m unittest gen_test` in `internal/emote`.
+
+The loopback demo includes the original `ngaSmile` GIF so typing,
+selecting and sending it works offline. It can also serve the remaining
+animations from `NGCHAT_UPSTREAM` or a sibling `../ngchat` checkout.

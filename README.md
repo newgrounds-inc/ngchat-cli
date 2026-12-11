@@ -150,13 +150,19 @@ the notification.
 
 **Links** are clickable in terminals that support OSC 8 hyperlinks
 (kitty, foot, WezTerm, Ghostty, iTerm2, Windows Terminal, GNOME
-Terminal). **Emotes** appear as single-row thumbnails in Kitty, direct
-Ghostty sessions, and other true-color terminals that confirm Kitty
-Unicode placeholder support. Otherwise they show as `:code:`. Use `-emote-images=off`
-for text throughout the transcript. The default is `auto`.
+Terminal).
 
-The CLI includes the Newgrounds emote catalog. Classic sprites, standalone
-pictures, and stills from animated emotes work offline.
+**Emotes.** Type `ngaSmil` to see a still of the highlighted completion.
+Accept `ngaSmile` and send the message to see the smiling dog animate in
+the transcript. Previews and sent images fit within 200 × 200 pixels and
+shrink when space is tight. Stills ship with the CLI. The first time an
+animated emote is visible, ngchat downloads its GIF or WebP from the chat
+server and caches it in the operating system's user cache.
+
+Kitty and Ghostty display the original artwork. Herdr panes can draw a
+lower-resolution animation with colored terminal cells. Other terminals
+that confirm Kitty placeholder support use native graphics. Use
+`-emote-images=off` to keep emotes as `:code:`.
 
 ## Themes
 

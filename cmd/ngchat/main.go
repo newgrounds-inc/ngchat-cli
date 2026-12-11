@@ -358,6 +358,7 @@ func runChat(ctx context.Context, opts chatOptions) (logPath string, err error) 
 		profile == colorprofile.TrueColor && term.IsTerminal(int(os.Stdout.Fd())) {
 		uiOpts.Images = emote.New()
 		if uiOpts.Images != nil {
+			uiOpts.Images.SetSource(ctx, opts.env.WSURL)
 			defer uiOpts.Images.Close(os.Stdout)
 		}
 	}

@@ -1,5 +1,3 @@
-//go:build ngchat_demo
-
 package ui
 
 import (
@@ -14,14 +12,15 @@ import (
 
 func TestDemoEmoteNegotiation(t *testing.T) {
 	t.Setenv("TERM", "xterm-256color")
-	const span = "<span class='ng-emoticon-ngDemo ng-emoticon'></span>"
+	t.Setenv("TERM_PROGRAM", "")
+	const span = "<span class='ng-emoticon-ngbSmile ng-emoticon'></span>"
 	for _, width := range []int{40, 100} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			s := emote.New()
 			m := sized(New(nil, Options{Images: s}), width, 12)
-			m.pushMessage(protocol.Message{Username: "alice", Message: span + span + " :ngDemo:"}, false)
+			m.pushMessage(protocol.Message{Username: "alice", Message: span + span + " :ngbSmile:"}, false)
 			m.pushMessage(protocol.Message{Username: "alice", Message: span, IsSpoiler: true}, false)
-			if strings.Count(m.content(), ":ngDemo:") != 3 {
+			if strings.Count(m.content(), ":ngbSmile:") != 3 {
 				t.Fatal("missing text fallback")
 			}
 			var reply uv.KittyGraphicsEvent
@@ -37,7 +36,9 @@ func TestDemoEmoteNegotiation(t *testing.T) {
 			reply.Options.VirtualPlacement = true
 			update, _ = m.Update(reply)
 			m = update.(Model)
-			if got := m.content(); strings.Count(got, "\U0010eeee") != 4 || strings.Count(got, ":ngDemo:") != 1 {
+			update, _ = m.Update(imageWritten{})
+			m = update.(Model)
+			if got := m.content(); strings.Count(got, "\U0010eeee") != 4 || strings.Count(got, ":ngbSmile:") != 1 {
 				t.Fatalf("visible, hidden or literal emote rendered incorrectly: %q", got)
 			}
 

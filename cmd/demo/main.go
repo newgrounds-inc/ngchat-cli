@@ -29,7 +29,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -132,7 +135,7 @@ func run(bin string, args []string) error {
 		if runtime.GOOS == "windows" {
 			bin += ".exe"
 		}
-		build := exec.Command("go", "build", "-tags", "ngchat_demo", "-o", bin, "./cmd/ngchat")
+		build := exec.Command("go", "build", "-o", bin, "./cmd/ngchat")
 		build.Stdout, build.Stderr = os.Stderr, os.Stderr
 		if err := build.Run(); err != nil {
 			return fmt.Errorf("building ngchat (run from the repo root, or pass -ngchat): %w", err)
@@ -290,7 +293,7 @@ var backfill = []struct{ who, kind, html string }{
 	{"glimmerjack", "meMessage", "glimmerjack slow claps"},
 	{"fernbot", "message", "try <code>coyote_time = 0.1</code> too, it forgives late jumps"},
 	{"nullsprite", "spoiler", "the twist is the narrator was the cursor the whole time"},
-	{"tofu_knight", "message", `that's clean <span class="ng-emoticon-ngDemo ng-emoticon" title="ngDemo"></span><span class="ng-emoticon-ngDemo ng-emoticon" title="ngDemo"></span>`},
+	{"tofu_knight", "message", "that's clean " + emoteSpan("ngbSmile") + emoteSpan("ngaSmile")},
 	{"moss_witch", "message", "@pixelpilot you still doing the soundtrack for the jam?"},
 }
 
@@ -385,9 +388,31 @@ func (c conn) send(f frame) {
 	_ = c.ws.Write(c.ctx, websocket.MessageText, data)
 }
 
-// chatHandler walks a connection through the handshake, sends the
-// backfill, then plays the room while echoing what ngchat sends.
+//go:embed media/ngaSmile.gif
+var demoAnimation []byte
+
+var demoAnimationPath = fmt.Sprintf("/emotes/ngaSmile-%.10x.gif", sha256.Sum256(demoAnimation))
+
+var assetPath = regexp.MustCompile(`^/emotes/((?:ng|tf)[a-zA-Z0-9_]+)-[a-f0-9]{20}\.(gif|webp)$`)
+
+// chatHandler serves local artwork and the room's backfill and live chat.
 func chatHandler(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, "/emotes/") {
+		if r.URL.Path == demoAnimationPath {
+			http.ServeContent(w, r, "ngaSmile.gif", time.Time{}, bytes.NewReader(demoAnimation))
+			return
+		}
+		if parts := assetPath.FindStringSubmatch(r.URL.Path); parts != nil {
+			root := os.Getenv("NGCHAT_UPSTREAM")
+			if root == "" {
+				root = "../ngchat"
+			}
+			http.ServeFile(w, r, filepath.Join(root, "src", "client", "img", "dank_memes_animated", parts[1]+"."+parts[2]))
+			return
+		}
+		http.NotFound(w, r)
+		return
+	}
 	ws, err := websocket.Accept(w, r, nil)
 	if err != nil {
 		return
@@ -509,7 +534,7 @@ func (c conn) echo(text string) {
 	switch {
 	case strings.HasPrefix(text, "/me "):
 		c.send(message(self, "meMessage",
-			selfName+" "+html.EscapeString(strings.TrimPrefix(text, "/me ")),
+			selfName+" "+formatDemoText(strings.TrimPrefix(text, "/me ")),
 			time.Now()))
 	case strings.HasPrefix(text, "/"):
 		cmd, _, _ := strings.Cut(text, " ")
@@ -519,12 +544,31 @@ func (c conn) echo(text string) {
 			"mentions":   []string{}, "userID": 0, "username": "",
 			"serverTime": now()})
 	default:
-		c.send(message(self, "message", emojify(html.EscapeString(text)),
+		c.send(message(self, "message", formatDemoText(text),
 			time.Now()))
 	}
 }
 
 var shortname = regexp.MustCompile(`:([a-z0-9_+-]+):`)
+
+var emoteWord = regexp.MustCompile(`(^|\s)((?:ng[abcdnprs]|tf)[0-9A-Za-z]+)`)
+
+func emoteSpan(code string) string {
+	return `<span class="ng-emoticon-` + code + ` ng-emoticon" title="` + code + `"></span>`
+}
+
+func formatDemoText(raw string) string {
+	escaped := emojify(html.EscapeString(raw))
+	return emoteWord.ReplaceAllStringFunc(escaped, func(word string) string {
+		code := strings.TrimSpace(word)
+		for _, c := range (complete.Emotes{}).Candidates(code) {
+			if c.Label == code {
+				return strings.TrimSuffix(word, code) + emoteSpan(code)
+			}
+		}
+		return word
+	})
+}
 
 // emojify swaps :shortname: for its glyph, as the server's joypixels
 // pass does, so an emoji completed in the demo lands as the emoji.

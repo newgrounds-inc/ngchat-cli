@@ -118,24 +118,26 @@ const (
 // went. At is always the caller's: the transcript never substitutes
 // the current time.
 type Row struct {
-	Kind     Kind
-	Username string
-	Mod      bool
-	Self     bool
-	Mention  bool
-	Spoiler  bool
-	HTML     string
-	Text     string
-	Title    string
-	At       time.Time
+	imageSequence uint64
+	Kind          Kind
+	Username      string
+	Mod           bool
+	Self          bool
+	Mention       bool
+	Spoiler       bool
+	HTML          string
+	Text          string
+	Title         string
+	At            time.Time
 }
 
 // Options are the reader's display toggles.
 type Options struct {
 	// Images is set after the terminal confirms placeholder support.
-	Images         *emote.Session
-	RevealSpoilers bool
-	ShowTimes      bool
+	Images                *emote.Session
+	CellWidth, CellHeight int
+	RevealSpoilers        bool
+	ShowTimes             bool
 }
 
 // styles is every role the transcript draws with, built once from the
@@ -198,9 +200,10 @@ type anchor struct {
 // zero value is not usable; call New. It is a value type like the
 // viewport it holds, so a Bubble Tea model can carry it by value.
 type Transcript struct {
-	st   styles
-	opts Options
-	rows []Row
+	sequence uint64
+	st       styles
+	opts     Options
+	rows     []Row
 	// lines is every row's wrapped screen lines in order and starts the
 	// index each row begins on, both valid only once sized; a row
 	// appended before that is drawn on the first Resize.
@@ -251,6 +254,8 @@ func (t *Transcript) Append(r Row) {
 			return
 		}
 	}
+	t.sequence++
+	r.imageSequence = t.sequence
 	t.rows = append(t.rows, r)
 	dropped := len(t.rows) - MaxRows
 	if dropped > 0 {
@@ -369,7 +374,6 @@ func (t *Transcript) SetOptions(o Options) {
 	}
 	a := t.locate()
 	t.opts = o
-	t.setEmoteMarker()
 	// Before the first Resize there is nothing drawn; that Resize draws
 	// every row with the new options.
 	if t.sized {
@@ -385,16 +389,8 @@ func (t *Transcript) SetOptions(o Options) {
 // (Event, Error, Roster) keeps the colors it was rendered with.
 func (t *Transcript) SetTheme(th theme.Theme) {
 	t.st = newStyles(th)
-	t.setEmoteMarker()
 	if t.sized {
 		t.rebuild(t.locate())
-	}
-}
-
-func (t *Transcript) setEmoteMarker() {
-	t.st.body.EmoteMarker = nil
-	if t.opts.Images != nil {
-		t.st.body.EmoteMarker = t.opts.Images.Marker
 	}
 }
 
@@ -624,6 +620,29 @@ func dated(r Row) bool {
 // wrapRow draws row i alone, without the day divider wrap may put
 // above it.
 func (t Transcript) wrapRow(i int) []string {
+	o := t.opts
+	if o.Images != nil && o.CellWidth > 0 && o.CellHeight > 0 {
+		room := t.vp.Width()
+		if t.wide() {
+			room -= 1 + t.gutter + lipgloss.Width(sep)
+			if o.ShowTimes {
+				room -= 7
+			}
+		}
+		if t.rows[i].Kind == MOTD {
+			room -= 5
+		}
+		t.st.body.EmoteMarker = func(code string) string {
+			grid, rows := o.Images.Grid(code, o.CellWidth, o.CellHeight, room, 200, t.rows[i].imageSequence)
+			if rows > 0 {
+				if rows == 1 {
+					return grid
+				}
+				return "\n" + grid + "\n"
+			}
+			return ""
+		}
+	}
 	if k := t.rows[i].Kind; k == MOTD || k == Card {
 		// The box needs a line per border, so neither layout's
 		// one-string-per-row drawing fits it; it only moves where it

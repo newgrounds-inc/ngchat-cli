@@ -36,6 +36,8 @@ class GeneratorTest(unittest.TestCase):
             (css / "sheet.png").write_bytes(image(25, 75))
             (css / "large.png").write_bytes(image(200, 100))
             shutil.copy(css / "large.png", css / "frame.png")
+            (css / "dank_memes_animated").mkdir()
+            (css / "dank_memes_animated/w.gif").write_bytes(b"fixture movie")
             rules = {
                 "base": ".ng-emoticon {background:url(sheet.png)}"
                         ".ng-emoticon-face {background-position: 0 -50px;}",
@@ -59,8 +61,8 @@ class GeneratorTest(unittest.TestCase):
             with zipfile.ZipFile(out) as archive:
                 index = json.loads(archive.read("index.json"))["codes"]
                 self.assertEqual(index["wave"], index["photo"])
-                for code, size in [("photo", (64, 32)), ("face", (25, 25))]:
-                    png = archive.read(index[code] + ".png")
+                for code, size in [("photo", (200, 100)), ("face", (25, 25))]:
+                    png = archive.read(index[code])
                     self.assertEqual(struct.unpack(">II", png[16:24]), size)
             small.write_text('["missing"]')
             with self.assertRaises(ValueError):
