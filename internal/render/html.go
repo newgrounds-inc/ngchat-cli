@@ -7,6 +7,9 @@ package render
 
 import (
 	"image/color"
+	"os"
+	"regexp"
+	"runtime"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -16,6 +19,8 @@ import (
 )
 
 var dimStyle = lipgloss.NewStyle().Faint(true)
+
+var keycap = regexp.MustCompile("([0-9#*])\ufe0f?\u20e3")
 
 // Palette is the three colors message HTML adds on its own: inline
 // code, links and emote codes. Everything else in a message is
@@ -102,6 +107,14 @@ func Text(fragment string) string { return defaultPalette.Text(fragment) }
 // site CSS sprites, not image URLs, so until the image pipeline lands the
 // code itself is the most faithful rendering.
 func (p Palette) Text(fragment string) string {
+	// Classic Windows consoles can advance a cell for each keycap component,
+	// shifting everything to its right. Modern hosts advertise themselves.
+	plainKeycaps := runtime.GOOS == "windows" && os.Getenv("WT_SESSION") == "" &&
+		os.Getenv("TERM_PROGRAM") == "" && os.Getenv("TERM") == ""
+	return p.text(fragment, plainKeycaps)
+}
+
+func (p Palette) text(fragment string, plainKeycaps bool) string {
 	linkStyle := lipgloss.NewStyle().Foreground(p.Link).Underline(true)
 	emoteStyle := lipgloss.NewStyle().Foreground(p.Emote)
 	tok := html.NewTokenizer(strings.NewReader(fragment))
@@ -110,6 +123,9 @@ func (p Palette) Text(fragment string) string {
 	var links []*link
 
 	appendText := func(text string) {
+		if plainKeycaps && strings.ContainsRune(text, '\u20e3') {
+			text = keycap.ReplaceAllString(text, "$1")
+		}
 		if len(links) > 0 {
 			l := links[len(links)-1]
 			l.text.WriteString(text)

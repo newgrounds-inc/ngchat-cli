@@ -25,7 +25,7 @@ reaches the screen:
 - The UI, `FailError.Message`, and `cmd/smoke` call it on usernames,
   close reasons and site messages that never pass through `Text`.
 
-## Emoji are passed through as the server sends them
+## Emoji width
 
 The server converts a shortname to its Unicode sequence inside a
 `joypixels` span (`:wave_tone2:` becomes U+1F44B U+1F3FC), and `Text`
@@ -39,3 +39,9 @@ combine it. Stripping the modifier for such terminals was rejected
 because the only signal available (DEC 2027 support, which Bubble Tea
 queries to choose its width method) is absent on terminals that
 combine fine, so the fallback would lose tones where nothing is wrong.
+
+On Windows without `WT_SESSION`, `TERM_PROGRAM` or `TERM`, message text
+uses the base digit, `#` or `*` for keycap emoji. Classic conhost can
+display the keycap components in separate cells, displacing the roster
+divider once per keycap on a vote line. Substituting before wrapping
+keeps the transcript and console in agreement on the digit's width.

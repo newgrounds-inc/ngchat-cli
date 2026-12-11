@@ -15,6 +15,22 @@ var ansi = regexp.MustCompile(`\x1b\[[0-9;]*m|\x1b\]8;;[^\x1b]*\x1b\\`)
 
 func plain(s string) string { return ansi.ReplaceAllString(s, "") }
 
+func TestVoteKeycaps(t *testing.T) {
+	const fragment = "vote <b>1&#xfe0f;&#x20e3;</b> or 2\u20e3<br>#️⃣ *️⃣ 👍🏽"
+	for _, tc := range []struct {
+		plainKeycaps bool
+		want         string
+	}{
+		{true, "vote 1 or 2\n# * 👍🏽"},
+		{false, "vote 1️⃣ or 2\u20e3\n#️⃣ *️⃣ 👍🏽"},
+	} {
+		got := plain(defaultPalette.text(fragment, tc.plainKeycaps))
+		if got != tc.want {
+			t.Errorf("plainKeycaps=%t: got %q, want %q", tc.plainKeycaps, got, tc.want)
+		}
+	}
+}
+
 func TestText(t *testing.T) {
 	tests := []struct {
 		name     string
