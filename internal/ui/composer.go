@@ -24,6 +24,8 @@ const (
 	counterFrom = maxMessageLength - 500
 	// maxRecall bounds the sent messages ctrl+p walks back through.
 	maxRecall = 100
+	// maxUndo bounds the draft states ctrl+z can step back through.
+	maxUndo = 200
 )
 
 // composer is the message draft: a textarea held to one logical line,
@@ -194,4 +196,134 @@ func (r *recall) walk(cur string, delta int) (string, bool) {
 	r.scratch[r.at] = cur
 	r.at = to
 	return r.scratch[to], true
+}
+
+// draftState is the draft as ctrl+z restores it: the text and where the
+// cursor stood, as a rune index like Position.
+type draftState struct {
+	text string
+	col  int
+}
+
+// state is the draft's text and cursor as one undo step records them.
+func (c composer) state() draftState { return draftState{c.Value(), c.Position()} }
+
+// editKind names the one-rune edits that merge into a single undo step,
+// so a typed word or a run of backspaces undoes at once rather than a
+// letter at a time. Everything else (a paste, ctrl+w or ctrl+u, a
+// completion, a recalled message) is a step of its own.
+type editKind int
+
+const (
+	editOther editKind = iota
+	editInsert
+	editBackspace
+	editDelete
+)
+
+// draftHistory is the undo and redo stacks for the draft's text, the
+// editor habit ctrl+z and ctrl+y keep. It is separate from recall, which
+// walks messages already sent: this one walks states of the message
+// being written, and a send ends it, since undoing into a sent message
+// would mean typing it twice.
+//
+// Model feeds it the draft after every key or paste (track), so a
+// change is recorded whichever path made it, and undo and redo write
+// the state they restore as the last one seen, which keeps them from
+// being recorded as edits.
+type draftHistory struct {
+	undo, redo []draftState
+	// last is the draft as track last saw it: what an edit's change is
+	// measured from, and what an undo step pushes back onto redo.
+	last draftState
+	// kind is how the last edit changed the draft, while the run it
+	// began can still grow; editOther once the cursor moved, an undo
+	// ran or a different edit came.
+	kind editKind
+}
+
+// track records the draft as it now stands. A change to the text pushes
+// the state before it onto the undo stack, unless it continues a run of
+// one-rune typing or deleting, and drops redo, as any editor does. A
+// move of the cursor alone ends the run, so typing after moving away
+// and back is its own step.
+func (h *draftHistory) track(cur draftState) {
+	if cur.text == h.last.text {
+		if cur.col != h.last.col {
+			h.kind = editOther
+		}
+		h.last = cur
+		return
+	}
+	kind, spaced := classifyEdit(h.last, cur)
+	merge := kind != editOther && kind == h.kind && !spaced
+	if !merge {
+		h.undo = append(h.undo, h.last)
+		if len(h.undo) > maxUndo {
+			h.undo = slices.Delete(h.undo, 0, len(h.undo)-maxUndo)
+		}
+	}
+	h.redo = nil
+	h.kind = kind
+	h.last = cur
+}
+
+// Undo returns the state before the latest step, keeping cur for redo,
+// or false when there is nothing to undo.
+func (h *draftHistory) Undo(cur draftState) (draftState, bool) {
+	n := len(h.undo)
+	if n == 0 {
+		return draftState{}, false
+	}
+	s := h.undo[n-1]
+	h.undo = h.undo[:n-1]
+	h.redo = append(h.redo, cur)
+	h.last, h.kind = s, editOther
+	return s, true
+}
+
+// Redo undoes an undo, or returns false when there is none to redo.
+func (h *draftHistory) Redo(cur draftState) (draftState, bool) {
+	n := len(h.redo)
+	if n == 0 {
+		return draftState{}, false
+	}
+	s := h.redo[n-1]
+	h.redo = h.redo[:n-1]
+	h.undo = append(h.undo, cur)
+	h.last, h.kind = s, editOther
+	return s, true
+}
+
+// reset forgets every step and takes an empty draft as the start, for
+// a send, which clears the draft.
+func (h *draftHistory) reset() { *h = draftHistory{} }
+
+// classifyEdit says whether from to to is one rune typed at the cursor,
+// one deleted behind it (backspace) or ahead of it (delete), and for an
+// insert whether the rune was a space, which starts a new step so undo
+// takes back a word at a time.
+func classifyEdit(from, to draftState) (kind editKind, spaced bool) {
+	a, b := []rune(from.text), []rune(to.text)
+	switch {
+	case len(b) == len(a)+1 && to.col == from.col+1 &&
+		from.col <= len(a) && b[from.col] == ' ' &&
+		slices.Equal(a[:from.col], b[:from.col]) &&
+		slices.Equal(a[from.col:], b[from.col+1:]):
+		return editInsert, true
+	case len(b) == len(a)+1 && to.col == from.col+1 &&
+		from.col <= len(a) &&
+		slices.Equal(a[:from.col], b[:from.col]) &&
+		slices.Equal(a[from.col:], b[from.col+1:]):
+		return editInsert, false
+	case len(b) == len(a)-1 && to.col == from.col-1 && from.col >= 1 &&
+		slices.Equal(a[:to.col], b[:to.col]) &&
+		slices.Equal(a[from.col:], b[to.col:]):
+		return editBackspace, false
+	case len(b) == len(a)-1 && to.col == from.col && from.col < len(a) &&
+		slices.Equal(a[:from.col], b[:from.col]) &&
+		slices.Equal(a[from.col+1:], b[from.col:]):
+		return editDelete, false
+	}
+	return editOther, false
 }

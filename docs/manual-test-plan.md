@@ -212,6 +212,10 @@ screen or a reconnect loop.
       counter, reversed at the limit.
 - [ ] Send two messages, type a draft, then `ctrl+p` twice shows them
       newest first; `ctrl+n` walks back to the untouched draft.
+- [ ] Type a long draft, clear it with `ctrl+u`, then `ctrl+z` brings
+      it all back with the cursor where it was and `ctrl+y` clears it
+      again. A typed word undoes as one step. After a send, `ctrl+z`
+      does nothing, and it never suspends the process to the shell.
 - [ ] At 60 columns the help row ends `/keys · ctrl+c quit` with no
       cut word,
       and the status bar names you after the connection state.
@@ -463,3 +467,4 @@ it passes there on both VMs.
       before the tag is pushed.
 - [ ] The production endpoints work with no env vars set: unset the
       three dev variables and log in against www.newgrounds.com.
+      
