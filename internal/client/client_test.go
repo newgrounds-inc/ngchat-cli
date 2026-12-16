@@ -47,6 +47,105 @@ func withID(id int64) protocol.Message {
 	return protocol.Message{Name: "message", ID: &id}
 }
 
+func TestLiveDuringDeletionRebuild(t *testing.T) {
+	c := New(Config{})
+	c.epoch = "a"
+	c.markSeen(withID(50))
+	c.syncDeletions(t.Context(), protocol.ServerMessageDeletionSyncFrame{Epoch: "b"})
+	c.markSeen(withID(51))
+	c.deliverBackfill(t.Context(), protocol.ServerSubscribedFrame{
+		MessageBuffer: []json.RawMessage{msgFrame(50)},
+	})
+	if got := fmt.Sprint(msgIDs(drain(c))); got != "[50]" {
+		t.Fatalf("rebuild replayed %s", got)
+	}
+	c.deliverBackfill(t.Context(), protocol.ServerSubscribedFrame{
+		MessageBuffer: []json.RawMessage{msgFrame(51), msgFrame(50)},
+	})
+	if got := msgIDs(drain(c)); len(got) != 0 {
+		t.Fatalf("replayed retained messages %v", got)
+	}
+}
+
+func TestDeletionReconnectOrderAndGap(t *testing.T) {
+	for _, tc := range []struct {
+		name, epoch string
+		newest      int64
+		deleted     []int64
+		gap         bool
+		replay      int
+	}{
+		{"restart with identical buffer", "b", 50, nil, false, 25},
+		{"restart with disjoint buffer", "b", 75, nil, true, 25},
+		{"deletion exposes older row", "a", 49, []int64{50}, false, 0},
+		{"deletions and new message", "a", 51, []int64{49, 50}, false, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := New(Config{})
+			c.epoch = "a"
+			for id := int64(26); id <= 50; id++ {
+				c.markSeen(withID(id))
+			}
+			c.syncDeletions(t.Context(), protocol.ServerMessageDeletionSyncFrame{
+				Epoch: tc.epoch, MessageIDs: tc.deleted,
+			})
+			var buf []json.RawMessage
+			for id := tc.newest; len(buf) < 25; id-- {
+				if !c.deleted[id] {
+					buf = append(buf, msgFrame(id))
+				}
+			}
+			c.deliverBackfill(t.Context(), protocol.ServerSubscribedFrame{MessageBuffer: buf})
+			events := drain(c)
+			ids := msgIDs(events)
+			if events[1].Gap != tc.gap || len(ids) != tc.replay {
+				t.Fatalf("gap %v, replay %v", events[1].Gap, ids)
+			}
+			for i, id := range ids {
+				if id != tc.newest-int64(len(ids)-1-i) {
+					t.Fatalf("unexpected replay order %v", ids)
+				}
+			}
+		})
+	}
+}
+
+func TestDeletionSyncBeforeBackfill(t *testing.T) {
+	c := New(Config{})
+	ctx := context.Background()
+	id := int64(12)
+	for _, tc := range []struct {
+		epoch string
+		reset bool
+		want  string
+	}{
+		{"a", false, "[11]"},
+		{"a", false, "[]"},
+		{"b", true, "[11]"},
+	} {
+		c.syncDeletions(ctx, protocol.ServerMessageDeletionSyncFrame{
+			Epoch: tc.epoch, MessageIDs: []int64{id},
+		})
+		c.deliverBackfill(ctx, protocol.ServerSubscribedFrame{
+			MessageBuffer: []json.RawMessage{msgFrame(id), msgFrame(11)},
+			Notifications: []protocol.ServerSubscribedFrameNotificationsItem{
+				{SourceMessageID: &id}, {ID: &id, MessageType: "directMessage"},
+			},
+		})
+		events := drain(c)
+		if d := events[0].Msg.(Deletions); d.Reset != tc.reset || len(d.IDs) != 1 || d.IDs[0] != id {
+			t.Fatalf("deletions = %+v", d)
+		}
+		notes := events[1].Msg.(protocol.ServerSubscribedFrame).Notifications
+		if len(notes) != 1 || notes[0].MessageType != "directMessage" {
+			t.Fatalf("notifications = %+v", notes)
+		}
+		if got := fmt.Sprint(msgIDs(events)); got != tc.want || c.markSeen(withID(id)) {
+			t.Fatalf("epoch %s: messages %s, want %s, deleted live row must stay hidden", tc.epoch, got, tc.want)
+		}
+	}
+}
+
 func TestMarkSeenDeduplicates(t *testing.T) {
 	c := New(Config{})
 	if !c.markSeen(withID(1)) {
@@ -236,6 +335,10 @@ func TestDeliverBackfillGapDetection(t *testing.T) {
 			nil, []int64{3, 2, 1}, false, []int64{1, 2, 3}},
 		{"overlap means continuous history",
 			[]int64{1, 2}, []int64{3, 2, 1}, false, []int64{3}},
+		{"miss between overlaps",
+			[]int64{49, 51}, []int64{51, 50, 49}, false, []int64{50}},
+		{"interior miss and older tail",
+			[]int64{49, 51}, []int64{52, 51, 50, 49, 48}, false, []int64{50, 52}},
 		{"no overlap means history was lost",
 			[]int64{100}, []int64{3, 2, 1}, true, []int64{1, 2, 3}},
 		{"empty buffer cannot prove a gap",

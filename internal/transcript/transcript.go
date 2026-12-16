@@ -17,6 +17,7 @@ package transcript
 import (
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -118,6 +119,12 @@ const (
 // went. At is always the caller's: the transcript never substitutes
 // the current time.
 type Row struct {
+	// MessageID links a public chat row or away notice to its source.
+	MessageID int64
+	// Public marks rows rebuilt from the channel buffer on epoch changes.
+	Public bool
+	// UnreadSince identifies the away spell that counted this row.
+	UnreadSince   time.Time
 	imageSequence uint64
 	Kind          Kind
 	Username      string
@@ -138,6 +145,7 @@ type Options struct {
 	CellWidth, CellHeight int
 	RevealSpoilers        bool
 	ShowTimes             bool
+	ShowIDs               bool
 }
 
 // styles is every role the transcript draws with, built once from the
@@ -469,6 +477,35 @@ func (t Transcript) locate() anchor {
 	return anchor{item: i, within: y - t.starts[i]}
 }
 
+// RemoveMessages drops public messages and linked notices in one redraw.
+// A reset invalidates all cached public messages, even those without IDs.
+// The returned rows let the caller adjust its unread counts.
+func (t *Transcript) RemoveMessages(ids []int64, reset bool) []Row {
+	a := t.locate()
+	top := a.item
+	var removed []Row
+	i := -1
+	t.rows = slices.DeleteFunc(t.rows, func(r Row) bool {
+		i++
+		discard := reset && (r.Public || r.Kind == Chat || r.MessageID > 0)
+		deleted := r.MessageID > 0 && slices.Contains(ids, r.MessageID)
+		if !discard && !deleted {
+			return false
+		}
+		removed = append(removed, r)
+		if i < top {
+			a.item--
+		} else if i == top {
+			a.within = 0
+		}
+		return true
+	})
+	if t.sized && len(removed) > 0 {
+		t.rebuild(a)
+	}
+	return removed
+}
+
 // rebuild re-wraps every row and puts the reader back at a.
 func (t *Transcript) rebuild(a anchor) {
 	t.gutter = 0
@@ -736,13 +773,17 @@ func (t Transcript) nameStyle(r Row) lipgloss.Style {
 
 // body is a speaker row's message, or the spoiler placeholder.
 func (t Transcript) body(r Row) string {
+	prefix := ""
+	if t.opts.ShowIDs && r.Kind == Chat && r.MessageID > 0 {
+		prefix = t.st.event.Render("#"+strconv.FormatInt(r.MessageID, 10)) + " "
+	}
 	if r.Spoiler && !t.opts.RevealSpoilers {
-		return t.st.spoiler.Render("▒▒▒ spoiler — ctrl+s to reveal ▒▒▒")
+		return prefix + t.st.spoiler.Render("▒▒▒ spoiler — ctrl+s to reveal ▒▒▒")
 	}
 	if r.Kind == Me || r.Kind == Slap {
 		return t.st.event.Render(t.st.body.Text(r.HTML))
 	}
-	return t.st.body.Text(r.HTML)
+	return prefix + t.st.body.Text(r.HTML)
 }
 
 // drawInline renders one row as a single styled string in the narrow

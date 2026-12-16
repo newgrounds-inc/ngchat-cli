@@ -14,6 +14,7 @@
 //	go run ./cmd/demo                    # builds ngchat from this checkout
 //	go run ./cmd/demo -ngchat ./ngchat   # or runs a given binary
 //	go run ./cmd/demo -- -no-splash      # flags after -- go to ngchat
+//	go run ./cmd/demo -mod               # try /delete on local messages
 //	go run ./cmd/demo -splash-gallery    # showcase all splash effects live
 //	go run ./cmd/demo -splashes          # list every splash effect name
 //
@@ -74,6 +75,7 @@ const (
 )
 
 func main() {
+	mod := flag.Bool("mod", false, "try message deletion as a moderator")
 	bin := flag.String("ngchat", "",
 		"ngchat binary to run (default: build ./cmd/ngchat from this checkout)")
 	vhsTheme := flag.String("vhs-theme", "",
@@ -110,7 +112,7 @@ func main() {
 		}
 		return
 	}
-	if err := run(*bin, flag.Args()); err != nil {
+	if err := run(*bin, flag.Args(), *mod); err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {
 			os.Exit(exit.ExitCode())
@@ -120,7 +122,7 @@ func main() {
 	}
 }
 
-func run(bin string, args []string) error {
+func run(bin string, args []string, mod bool) error {
 	home, err := os.MkdirTemp("", "ngchat-demo-")
 	if err != nil {
 		return err
@@ -152,7 +154,9 @@ func run(bin string, args []string) error {
 	if err != nil {
 		return err
 	}
-	chatURL, err := serve(http.HandlerFunc(chatHandler))
+	chatURL, err := serve(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		chatHandler(w, r, mod)
+	}))
 	if err != nil {
 		return err
 	}
@@ -396,7 +400,7 @@ var demoAnimationPath = fmt.Sprintf("/emotes/ngaSmile-%.10x.gif", sha256.Sum256(
 var assetPath = regexp.MustCompile(`^/emotes/((?:ng|tf)[a-zA-Z0-9_]+)-[a-f0-9]{20}\.(gif|webp)$`)
 
 // chatHandler serves local artwork and the room's backfill and live chat.
-func chatHandler(w http.ResponseWriter, r *http.Request) {
+func chatHandler(w http.ResponseWriter, r *http.Request, mod bool) {
 	if strings.HasPrefix(r.URL.Path, "/emotes/") {
 		if r.URL.Path == demoAnimationPath {
 			http.ServeContent(w, r, "ngaSmile.gif", time.Time{}, bytes.NewReader(demoAnimation))
@@ -441,14 +445,23 @@ func chatHandler(w http.ResponseWriter, r *http.Request) {
 				name = "revalidated"
 			}
 			c.send(frame{"name": name, "username": selfName, "userID": selfID,
-				"motd": motd, "isAdmin": false, "isChatMod": false,
+				"motd": motd, "isAdmin": false, "isChatMod": mod,
 				"isSiteMod": false, "serverTime": now()})
 		case "getChannelID":
 			c.send(frame{"name": "channelID", "channelID": channelID,
 				"channelName": channel, "serverTime": now()})
 		case "subscribe":
+			c.send(frame{"name": "messageDeletionSync", "channelID": channelID,
+				"epoch": "demo", "messageIDs": []int{}, "serverTime": now()})
 			c.send(subscribed())
 			go c.play()
+		case "deleteMessage":
+			name := "deleteMessageFailed"
+			if mod {
+				name = "messageDeleted"
+			}
+			c.send(frame{"name": name, "channelID": channelID,
+				"messageID": m["messageID"], "serverTime": now()})
 		case "message":
 			text, _ := m["message"].(string)
 			c.echo(text)

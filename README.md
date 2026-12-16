@@ -129,9 +129,14 @@ same emoji with the expected spacing.
 
 **Commands.** `/who` lists who is here (mods marked `@`, away users
 dimmed), `/keys` shows the keys, and `/quit` leaves; those three stay
-on your machine. Everything else (`/me`, `/slap`, `/dm`, `/roll`, …)
-goes to the server. On wide terminals (110+ columns) a live roster
+on your machine. Chat commands like `/me`, `/slap`, `/dm` and `/roll`
+go to the server. On wide terminals (110+ columns) a live roster
 side pane opens beside the chat; `ctrl+r` toggles it down to 60 columns.
+
+**Moderation.** Moderators and admins can type `/delete` to show or hide
+message IDs. Use `/delete #123` to request removal of public message
+123 from the room. The line disappears for everyone when the server
+confirms deletion. Direct messages and actions have no delete command.
 
 **Scrolling back.** New messages never yank you back down. The help
 row becomes a banner counting what arrived below (`↓ 12 new · 1

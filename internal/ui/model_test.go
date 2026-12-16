@@ -1147,9 +1147,83 @@ func (s stubMentionSource) Candidates(term string) []complete.Candidate {
 // fakeConn records what the completion tests send, standing in for a
 // real *client.Client without a socket.
 type fakeConn struct {
+	deleted       []int64
 	typingNotices int
 	sent          []string
 	err           error
+}
+
+func TestDeletionWhileAway(t *testing.T) {
+	m := newModel()
+	m.self = "bob"
+	m.quiet = true
+	m.awaySince = time.Now()
+	id := int64(42)
+	m.pushMessage(protocol.Message{Name: "message", ID: &id, Username: "eve",
+		Mentions: []string{"@bob"}}, false)
+	m.pushMessage(protocol.Message{Name: "meMessage", Username: "ann"}, false)
+	m.pushMessage(protocol.Message{Name: "directMessage", Username: "eve"}, false)
+	m.handleEvent(client.Event{Msg: client.Deletions{IDs: []int64{id}}})
+	if m.unread != 2 || m.mentions != 1 {
+		t.Fatalf("after deletion: %d unread, %d mentions", m.unread, m.mentions)
+	}
+	m.handleEvent(client.Event{Msg: client.Deletions{Reset: true}})
+	if m.unread != 1 || m.mentions != 1 || len(rows(m)) != 2 || rows(m)[1].Kind != transcript.DM {
+		t.Fatalf("after reset: %d unread, %d mentions, rows %v", m.unread, m.mentions, rows(m))
+	}
+}
+
+func TestDeleteEndsRecall(t *testing.T) {
+	m := sized(newModel(), 80, 24)
+	conn := &fakeConn{}
+	m.conn = conn
+	m.isChatMod = true
+	id := int64(42)
+	m.pushMessage(protocol.Message{Name: "message", ID: &id, Message: "target"}, true)
+	m = keyEnterC(typeText(m, "hello"))
+	m = press(press(m, ctrl('p')), ctrl('u'))
+	m = keyEnterC(typeText(m, "/delete #42"))
+	m = press(m, ctrl('p'))
+	if !slices.Equal(conn.deleted, []int64{id}) || m.input.Value() != "hello" {
+		t.Fatalf("deleted %v, recalled %q", conn.deleted, m.input.Value())
+	}
+}
+
+func TestDeleteCommand(t *testing.T) {
+	m := sized(newModel(), 80, 24)
+	conn := &fakeConn{}
+	m.conn = conn
+	id := int64(42)
+	m.pushMessage(protocol.Message{Name: "message", ID: &id, Message: "target"}, true)
+	m.pushNotices([]protocol.ServerSubscribedFrameNotificationsItem{
+		{SourceMessageID: &id, Message: "target"},
+		{ID: &id, MessageType: "directMessage", Message: "keep"},
+	})
+	send := func(s string) {
+		m.input.SetValue(s)
+		m = keyEnterC(m)
+	}
+	send("/delete 42")
+	m.handleEvent(client.Event{Msg: protocol.ServerRevalidatedFrame{IsAdmin: true}})
+	for _, s := range []string{"/delete 0", "/delete -1", "/delete 4294967296", "/delete 41", "/delete 42 extra"} {
+		send(s)
+	}
+	send("/DELETE #42")
+	if len(conn.sent) != 0 || !slices.Equal(conn.deleted, []int64{42}) {
+		t.Fatalf("sent %v, deleted %v", conn.sent, conn.deleted)
+	}
+	send("/delete")
+	if !m.tr.Options().ShowIDs {
+		t.Fatal("admin could not show IDs")
+	}
+	m.handleEvent(client.Event{Msg: protocol.ServerRevalidatedFrame{}})
+	if m.tr.Options().ShowIDs {
+		t.Fatal("IDs still visible after demotion")
+	}
+	m.handleEvent(client.Event{Msg: client.Deletions{IDs: []int64{id}}})
+	if view := plain(m.tr.View()); strings.Contains(view, "target") || !strings.Contains(view, "keep") {
+		t.Fatalf("wrong rows removed: %s", view)
+	}
 }
 
 func (f *fakeConn) SendChat(text string) error {
@@ -1161,6 +1235,11 @@ func (f *fakeConn) SendChat(text string) error {
 }
 
 func (f *fakeConn) SendTyping() { f.typingNotices++ }
+
+func (f *fakeConn) DeleteMessage(id int64) error {
+	f.deleted = append(f.deleted, id)
+	return f.err
+}
 
 // completionModel builds a model wired with the stub mention source and
 // a fakeConn in place of the network, so completion tests can drive

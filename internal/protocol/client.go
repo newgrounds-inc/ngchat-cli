@@ -26,6 +26,13 @@ func NewChatMessage(channelID int64, text string) ClientMessageFrame {
 	return ClientMessageFrame{Name: ClientMessageFrameName, ChannelID: channelID, Message: text}
 }
 
+// NewDeleteMessage requests removal of a public message. Only the server
+// broadcast confirms that moderation succeeded.
+func NewDeleteMessage(channelID, messageID int64) ClientDeleteMessageFrame {
+	return ClientDeleteMessageFrame{Name: ClientDeleteMessageFrameName,
+		ChannelID: channelID, MessageID: messageID}
+}
+
 // NewGetChannelID builds a channel-name lookup. Names are lowercase on
 // the server; callers should lowercase before sending. Unknown names come
 // back as an error frame with a redirectChannel.

@@ -13,6 +13,48 @@ import (
 
 const gapRow = "── reconnected · older messages missing ──"
 
+func TestModeratorDeletion(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	tm := w.start(t, opts{cols: 100, rows: 24})
+	c := w.chat.waitConn(10 * time.Second)
+	c.send(frame{"name": "revalidated", "isChatMod": true, "serverTime": now()})
+	line := chatMessage("remove this line")
+	line["id"] = 421
+	c.send(frame{"name": "messageDeletionSync", "channelID": channelID,
+		"epoch": "first", "messageIDs": []int{422}})
+	stale := chatMessage("already deleted")
+	stale["id"] = 422
+	c.send(stale)
+	c.send(line)
+	c.send(frame{"name": "messageDeleted", "channelID": channelID + 1, "messageID": 421})
+	tm.waitFor("remove this line", 5*time.Second)
+	if strings.Contains(tm.screen(), "already deleted") {
+		t.Fatal("sync failed to suppress a stale message")
+	}
+	tm.send("/delete\r")
+	tm.waitFor("#421 remove this line", 5*time.Second)
+	tm.send("/delete #421\r")
+	req := c.expect("deleteMessage", 5*time.Second)
+	if len(req) != 3 || req["messageID"] != float64(421) || req["channelID"] != float64(channelID) {
+		t.Fatalf("delete request = %v", req)
+	}
+	c.send(frame{"name": "deleteMessageFailed", "channelID": channelID, "messageID": 421})
+	tm.waitFor("could not delete message #421", 5*time.Second)
+	if !strings.Contains(tm.screen(), "remove this line") {
+		t.Fatal("rejected request removed the message")
+	}
+	c.send(frame{"name": "messageDeleted", "channelID": channelID, "messageID": 421})
+	c.send(line)
+	c.send(chatMessage("still here"))
+	tm.waitFor("still here", 5*time.Second)
+	if strings.Contains(tm.screen(), "remove this line") {
+		t.Fatal("deleted message still visible")
+	}
+	tm.send(keyCtrlC)
+	tm.waitExit(10 * time.Second)
+}
+
 // TestOutageBacksOffAndRecovers covers the §6 network-drop and
 // server-down rows: the socket dies, the server refuses upgrades for a
 // while, the status bar says so, the debug log shows the backoff

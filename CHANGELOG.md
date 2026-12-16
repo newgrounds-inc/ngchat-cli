@@ -8,6 +8,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Moderators and admins can toggle message IDs with `/delete` and
+  remove a public message with `/delete #ID`. The transcript also
+  catches up on missed deletions after reconnecting.
 - Slash-command completion for `/kiss`, `/yak` and its alias `/sendyak`.
 - `ctrl+z` / `ctrl+y` undo and redo edits to the draft, cursor
   included, so a message cleared by mistake comes back. A typed word

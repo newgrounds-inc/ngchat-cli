@@ -34,7 +34,7 @@ type Command struct {
 }
 
 // CommandTable is the hand-ported copy of upstream's SLASH_COMMANDS
-// (34 rows) plus /who, /quit and /keys, reconciled by
+// (34 rows) plus /who, /quit, /keys and /delete, reconciled by
 // hand against upstream commit 3bb8b687
 // (src/client/app/chat/autocomplete/slash_commands.ts) under ADR
 // 0002's drift contract, extended to this table by
@@ -129,6 +129,8 @@ var CommandTable = []Command{
 	// isKeys catches it.
 	{Name: "/keys", Aliases: nil, Access: AccessAll,
 		Description: "lists the keys (handled locally)"},
+	{Name: "/delete", Access: AccessMod,
+		Description: "toggle message IDs or use /delete #ID to remove a message"},
 }
 
 // commandTrigger fires only when "/" is the first character of the

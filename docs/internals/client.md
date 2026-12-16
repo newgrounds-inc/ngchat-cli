@@ -42,6 +42,22 @@ genuine repeat.
 `away` row has no `isAway`, so the UI shows its text and leaves the
 roster to `Subscribed`.
 
+## Message deletion
+
+The server sends `messageDeletionSync` before the backfill and forwards
+live deletions even while it builds the buffer. The client filters both
+paths against deleted IDs, plus notifications with a matching
+`sourceMessageID`. A notification's own ID belongs to another table.
+
+The UI gets `Deletions` before replay. A changed epoch means the server
+lost or rotated its deletion journal. The UI drops cached public messages
+and the client checks overlap before forgetting dedupe keys so survivors
+can replay. Live messages arriving during the rebuild get a fresh dedupe
+window. A normal reconnect keeps misses between matches and skips the
+older tail beyond the oldest match, which a deletion can expose.
+The server confirms a moderator's request with the same broadcast every
+subscriber gets. A rejection leaves the message in place.
+
 ## Stop vs retry
 
 `stopError` marks final conditions: close reasons `client close` /

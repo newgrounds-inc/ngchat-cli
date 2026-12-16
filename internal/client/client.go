@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -62,6 +63,13 @@ type Event struct {
 // subscribe's backfill buffer has been replayed, so the UI can place
 // anything that belongs after the history (the MOTD) at the bottom.
 type BackfillDone struct{}
+
+// Deletions tells the UI which public messages to discard before replay.
+// Reset means the server can no longer enumerate every missed removal.
+type Deletions struct {
+	IDs   []int64
+	Reset bool
+}
 
 // AccessDenied is the cause of a stop when the server refuses the first
 // authenticate outright (not a supporter, under 18, e-mail not validated,
@@ -147,18 +155,22 @@ type Client struct {
 	conn      *websocket.Conn
 	channelID int64
 
-	seen      map[lineKey]struct{}
-	seenOrder []lineKey
-	everSaw   bool
+	seen        map[lineKey]struct{}
+	seenOrder   []lineKey
+	everSaw     bool
+	epoch       string
+	deleted     map[int64]bool
+	beforeReset map[lineKey]struct{}
 }
 
 // New builds a Client; call Run to start it.
 func New(cfg Config) *Client {
 	c := &Client{
-		cfg:    cfg,
-		events: make(chan Event, 64),
-		seen:   make(map[lineKey]struct{}),
-		log:    cfg.Log,
+		cfg:     cfg,
+		events:  make(chan Event, 64),
+		seen:    make(map[lineKey]struct{}),
+		deleted: make(map[int64]bool),
+		log:     cfg.Log,
 	}
 	if c.log == nil {
 		c.log = slog.New(slog.DiscardHandler)
@@ -347,6 +359,19 @@ func (c *Client) session(ctx context.Context) (established bool, err error) {
 			if err := c.send(ctx, protocol.NewSubscribe(msg.ChannelID)); err != nil {
 				return established, err
 			}
+		case protocol.ServerMessageDeletionSyncFrame:
+			if msg.ChannelID == c.channelID && c.channelID != 0 && msg.Epoch != "" {
+				c.syncDeletions(ctx, msg)
+			}
+		case protocol.ServerMessageDeletedFrame:
+			if c.channelID != 0 && msg.ChannelID == c.channelID && msg.MessageID > 0 && !c.deleted[msg.MessageID] {
+				c.deleted[msg.MessageID] = true
+				c.emit(ctx, Event{Msg: Deletions{IDs: []int64{msg.MessageID}}, State: StateOnline})
+			}
+		case protocol.ServerDeleteMessageFailedFrame:
+			if c.channelID != 0 && msg.ChannelID == c.channelID && msg.MessageID > 0 {
+				c.emit(ctx, Event{Msg: msg, State: StateOnline})
+			}
 		case protocol.ServerSubscribedFrame:
 			established = true
 			c.log.Info("subscribed", "channelID", msg.ChannelID,
@@ -479,24 +504,56 @@ func (c *Client) session(ctx context.Context) (established bool, err error) {
 	}
 }
 
+func (c *Client) syncDeletions(ctx context.Context, frame protocol.ServerMessageDeletionSyncFrame) {
+	reset := c.epoch != "" && c.epoch != frame.Epoch
+	c.epoch = frame.Epoch
+	if reset {
+		// Keep prior keys for gap detection. Live arrivals before subscribed
+		// belong to the new transcript and need their own dedupe window.
+		c.beforeReset = c.seen
+		c.seen = make(map[lineKey]struct{})
+		c.seenOrder = nil
+	}
+	clear(c.deleted)
+	for _, id := range frame.MessageIDs {
+		c.deleted[id] = true
+	}
+	c.emit(ctx, Event{Msg: Deletions{IDs: frame.MessageIDs, Reset: reset}, State: StateOnline})
+}
+
 // deliverBackfill replays the subscribe buffer through dedupe, flagging a
 // gap when nothing overlaps what was already displayed.
 func (c *Client) deliverBackfill(ctx context.Context, sub protocol.ServerSubscribedFrame) {
 	overlap := false
+	keep := -1
 	var fresh []any
 	for _, raw := range sub.MessageBuffer {
 		msg := protocol.Decode([]byte(raw))
 		key, ok := keyOf(msg)
-		if !ok {
+		if !ok || (key.byID && c.deleted[key.id]) {
 			continue
 		}
-		if c.shownLive(key) {
+		if shownLive(c.seen, key) {
 			overlap = true
+			keep = len(fresh)
 			continue
+		}
+		if shownLive(c.beforeReset, key) {
+			overlap = true
 		}
 		fresh = append(fresh, msg)
 	}
+	// A deletion can expose older rows behind the oldest retained line.
+	// Keep misses between matches because live delivery can arrive out of
+	// order. A reset rebuilds the entire buffer, including the older tail.
+	if keep >= 0 && c.beforeReset == nil {
+		fresh = fresh[:keep]
+	}
+	c.beforeReset = nil
 	gap := c.everSaw && !overlap && len(fresh) > 0
+	sub.Notifications = slices.DeleteFunc(sub.Notifications, func(n protocol.ServerSubscribedFrameNotificationsItem) bool {
+		return n.SourceMessageID != nil && c.deleted[*n.SourceMessageID]
+	})
 	c.emit(ctx, Event{Msg: sub, State: StateOnline, Gap: gap})
 	// The buffer arrives newest-first; replay oldest-first so the
 	// transcript reads downward.
@@ -562,15 +619,15 @@ func keyOf(v any) (lineKey, bool) {
 // seconds. MariaDB truncates the live copy's milliseconds on insert, but
 // rounds them under sql_mode TIME_ROUND_FRACTIONAL, so the second before
 // counts too: a deployment's sql_mode is not something a client can see.
-func (c *Client) shownLive(k lineKey) bool {
-	if _, ok := c.seen[k]; ok {
+func shownLive(seen map[lineKey]struct{}, k lineKey) bool {
+	if _, ok := seen[k]; ok {
 		return true
 	}
 	if k.byID {
 		return false
 	}
 	k.second--
-	_, ok := c.seen[k]
+	_, ok := seen[k]
 	return ok
 }
 
@@ -583,6 +640,9 @@ func (c *Client) markSeen(msg any) bool {
 	k, ok := keyOf(msg)
 	if !ok {
 		return true
+	}
+	if k.byID && c.deleted[k.id] {
+		return false
 	}
 	if _, dup := c.seen[k]; dup {
 		return !k.byID
@@ -621,6 +681,20 @@ func (c *Client) SendChat(text string) error {
 	}
 	return c.writeLocked(context.Background(),
 		protocol.NewChatMessage(c.channelID, text))
+}
+
+// DeleteMessage requests moderation in the joined channel. A nil error
+// means the request was written. The server reports the outcome separately.
+func (c *Client) DeleteMessage(id int64) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.conn == nil || c.channelID == 0 {
+		return errors.New("not connected to a channel yet")
+	}
+	if id < 1 || id > 1<<32-1 {
+		return errors.New("invalid message ID")
+	}
+	return c.writeLocked(context.Background(), protocol.NewDeleteMessage(c.channelID, id))
 }
 
 // SendTyping signals composing; errors are ignorable.

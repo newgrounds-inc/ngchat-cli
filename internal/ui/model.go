@@ -11,6 +11,7 @@ import (
 	"os"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -112,6 +113,7 @@ type typingState struct {
 // through, so tests can inject a fake and observe what was sent
 // without a real socket. *client.Client satisfies it.
 type chatConn interface {
+	DeleteMessage(id int64) error
 	SendChat(text string) error
 	SendTyping()
 }
@@ -693,6 +695,14 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 			if isQuit(text) {
 				return m, tea.Quit
 			}
+			if fields := strings.Fields(text); strings.EqualFold(fields[0], "/delete") {
+				m.deleteCommand(fields[1:])
+				m.sent.scratch = nil
+				m.input.Reset()
+				m.edits.reset()
+				m.recompute()
+				return m, nil
+			}
 			if isWho(text) {
 				m.sent.add(text)
 				m.pushWho()
@@ -967,6 +977,52 @@ func isQuit(text string) bool {
 	return strings.EqualFold(text, "/quit")
 }
 
+// deleteCommand keeps moderation requests out of chat and sent recall.
+// Only the server's broadcast can remove a row.
+func (m *Model) deleteCommand(args []string) {
+	if !m.isAdmin && !m.isChatMod {
+		m.pushError("only moderators and admins can delete messages")
+		return
+	}
+	if len(args) == 0 {
+		o := m.tr.Options()
+		o.ShowIDs = !o.ShowIDs
+		m.tr.SetOptions(o)
+		if o.ShowIDs {
+			m.pushEvent("message IDs shown · /delete #ID removes a message", 0)
+		} else {
+			m.pushEvent("message IDs hidden", 0)
+		}
+		return
+	}
+	id, err := strconv.ParseUint(strings.TrimPrefix(args[0], "#"), 10, 32)
+	if err != nil || id == 0 || len(args) != 1 {
+		m.pushError("usage: /delete #ID · /delete toggles message IDs")
+		return
+	}
+	if !slices.ContainsFunc(m.tr.Rows(), func(r transcript.Row) bool {
+		return r.Kind == transcript.Chat && r.MessageID == int64(id)
+	}) {
+		m.pushError("no such public message in this transcript")
+		return
+	}
+	if m.conn == nil {
+		m.pushError("delete failed: not connected")
+	} else if err := m.conn.DeleteMessage(int64(id)); err != nil {
+		m.pushError("delete failed: " + render.Line(err.Error()))
+	}
+}
+
+func (m *Model) setRoles(admin, mod bool) {
+	m.isAdmin, m.isChatMod = admin, mod
+	if !admin && !mod {
+		o := m.tr.Options()
+		o.ShowIDs = false
+		m.tr.SetOptions(o)
+	}
+	m.recompute()
+}
+
 // handleEvent folds a chat-client event into the transcript.
 func (m *Model) handleEvent(e client.Event) {
 	m.state = e.State
@@ -990,8 +1046,7 @@ func (m *Model) handleEvent(e client.Event) {
 	switch msg := e.Msg.(type) {
 	case protocol.ServerAuthenticatedFrame:
 		m.self = msg.Username
-		m.isAdmin = msg.IsAdmin
-		m.isChatMod = msg.IsChatMod
+		m.setRoles(msg.IsAdmin, msg.IsChatMod)
 		m.motd = msg.MOTD
 	case client.BackfillDone:
 		// Below the history so it is the first thing read on join, like
@@ -1026,6 +1081,17 @@ func (m *Model) handleEvent(e client.Event) {
 			m.noticed = true
 			m.pushNotices(msg.Notifications)
 		}
+	case client.Deletions:
+		for _, row := range m.tr.RemoveMessages(msg.IDs, msg.Reset) {
+			if !m.awaySince.IsZero() && row.UnreadSince == m.awaySince {
+				m.unread--
+				if row.Mention {
+					m.mentions--
+				}
+			}
+		}
+	case protocol.ServerDeleteMessageFailedFrame:
+		m.pushError(fmt.Sprintf("could not delete message #%d", msg.MessageID))
 	case protocol.Message:
 		m.pushMessage(msg, e.Backfill)
 	case protocol.ServerTypingFrame:
@@ -1051,7 +1117,8 @@ func (m *Model) handleEvent(e client.Event) {
 			// current away state, and a stored row has no isAway to
 			// update it with. Its text comes back in message.
 			if text := m.html.Text(msg.Message); text != "" {
-				m.pushEvent(text, msg.ServerTime)
+				m.tr.Append(transcript.Row{Kind: transcript.Event, Public: true,
+					Text: text, At: stamp(msg.ServerTime)})
 			}
 			break
 		}
@@ -1064,7 +1131,8 @@ func (m *Model) handleEvent(e client.Event) {
 		u.AwayMessage = msg.AwayMessage
 		u.AwayMessageRaw = msg.AwayMessageRaw
 		m.users[msg.UserID] = u
-		m.pushEvent(awayText(msg, m.html), msg.ServerTime)
+		m.tr.Append(transcript.Row{Kind: transcript.Event, Public: true,
+			Text: awayText(msg, m.html), At: stamp(msg.ServerTime)})
 	case protocol.ServerRevalidatedFrame:
 		// The socket renewed its token in place; the flags on this
 		// message now describe self. They matter for the command
@@ -1074,9 +1142,7 @@ func (m *Model) handleEvent(e client.Event) {
 		// Only a real change rebuilds the list, since a renewal lands
 		// about every 70s and a rebuild resets the highlight.
 		if m.isAdmin != msg.IsAdmin || m.isChatMod != msg.IsChatMod {
-			m.isAdmin = msg.IsAdmin
-			m.isChatMod = msg.IsChatMod
-			m.recompute()
+			m.setRoles(msg.IsAdmin, msg.IsChatMod)
 		}
 	case client.RenewalFailed:
 		m.pushEvent("token renewal failed ("+render.Line(msg.Err.Error())+
@@ -1143,7 +1209,11 @@ func (m *Model) pushNotices(notes []protocol.ServerSubscribedFrameNotificationsI
 		if n.MessageType == "directMessage" || n.MessageType == "modDirectMessage" {
 			label = "while you were away · [DM] " + who + ": "
 		}
-		m.pushEvent(label+m.html.Text(n.Message), n.ServerTime)
+		row := transcript.Row{Kind: transcript.Event, Text: label + m.html.Text(n.Message), At: stamp(n.ServerTime)}
+		if n.SourceMessageID != nil {
+			row.MessageID = *n.SourceMessageID
+		}
+		m.tr.Append(row)
 	}
 }
 
@@ -1189,7 +1259,9 @@ func (m *Model) pushMessage(msg protocol.Message, backfill bool) {
 	if mention && !backfill && !m.quiet {
 		_, _ = io.WriteString(m.bell, "\a")
 	}
+	var unreadSince time.Time
 	if !backfill && !m.awaySince.IsZero() && !strings.EqualFold(msg.Username, m.self) {
+		unreadSince = m.awaySince
 		if !m.marked {
 			m.tr.Append(transcript.Row{Kind: transcript.Unread, At: m.awaySince})
 			m.marked = true
@@ -1202,15 +1274,22 @@ func (m *Model) pushMessage(msg protocol.Message, backfill bool) {
 			}
 		}
 	}
+	var id int64
+	if msg.Name == "message" && msg.ID != nil {
+		id = *msg.ID
+	}
 	m.tr.Append(transcript.Row{
-		Kind:     kind,
-		Username: msg.Username,
-		Mod:      msg.IsAdmin || msg.IsChatMod,
-		Self:     msg.Username == m.self,
-		HTML:     msg.Message,
-		Spoiler:  msg.IsSpoiler,
-		Mention:  mention,
-		At:       stamp(msg.ServerTime),
+		MessageID:   id,
+		Public:      kind != transcript.DM,
+		UnreadSince: unreadSince,
+		Kind:        kind,
+		Username:    msg.Username,
+		Mod:         msg.IsAdmin || msg.IsChatMod,
+		Self:        msg.Username == m.self,
+		HTML:        msg.Message,
+		Spoiler:     msg.IsSpoiler,
+		Mention:     mention,
+		At:          stamp(msg.ServerTime),
 	})
 }
 

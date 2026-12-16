@@ -29,6 +29,29 @@ func event(text string) Row {
 // drawn is the plain text of one row as the transcript would show it.
 func drawn(tr Transcript, r Row) string { return plain(tr.drawInline(r)) }
 
+func TestRemoveMessagesKeepsAnchor(t *testing.T) {
+	tr := New(theme.Default())
+	tr.Resize(80, 3)
+	for id := int64(1); id <= 10; id++ {
+		tr.Append(Row{Kind: Chat, MessageID: id, Username: "bob", HTML: fmt.Sprint(id)})
+	}
+	tr.LineUp(4)
+	top := tr.rows[tr.locate().item].MessageID
+	tr.RemoveMessages([]int64{1, 2, 9}, false)
+	if tr.rows[tr.locate().item].MessageID != top {
+		t.Fatal("deleting earlier messages moved the reader")
+	}
+	tr.RemoveMessages([]int64{top}, false)
+	if tr.rows[tr.locate().item].MessageID != top+1 {
+		t.Fatal("deleting the anchor skipped its successor")
+	}
+	tr.Append(Row{Kind: DM, HTML: "private"})
+	tr.RemoveMessages(nil, true)
+	if len(tr.Rows()) != 1 || !strings.Contains(tr.View(), "private") || !tr.Following() {
+		t.Fatalf("reset left %v", tr.Rows())
+	}
+}
+
 func TestDrawFormatsSpeaker(t *testing.T) {
 	tr := New(theme.Default())
 	tests := []struct {
