@@ -54,6 +54,7 @@ The asymmetry matters (ADR 0002):
   that is a silent hang, not an error (ADR 0010).
 
 Frames the CLI does not act on (`airhorn`, `messageEmbeds`,
+`messageReaction`, `reactionsCleared`,
 `playSoundEffect`, `playSoundboardTrigger`, `directTyping`) still decode
 to their types; the client forwards them and the UI ignores types it
 does not switch on.

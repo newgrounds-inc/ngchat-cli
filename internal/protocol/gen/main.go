@@ -97,13 +97,14 @@ type document struct {
 }
 
 // node is one schema. Every keyword the spec may use is a field, and
-// decoding disallows the rest; minimum, maximum, minLength, maxLength and
-// default are accepted and ignored, since validation is the server's job.
+// decoding disallows the rest. Bounds, string enums and defaults leave
+// the Go type unchanged since validation is the server's job.
 type node struct {
 	Title                string           `json:"title"`
 	Description          string           `json:"description"`
 	Type                 string           `json:"type"`
 	Const                *string          `json:"const"`
+	Enum                 []string         `json:"enum"`
 	Properties           map[string]*node `json:"properties"`
 	Required             []string         `json:"required"`
 	AdditionalProperties *bool            `json:"additionalProperties"`
@@ -111,6 +112,8 @@ type node struct {
 	OneOf                []*node          `json:"oneOf"`
 	Default              json.RawMessage  `json:"default"`
 	Minimum              json.RawMessage  `json:"minimum"`
+	MaxItems             json.RawMessage  `json:"maxItems"`
+	ExclusiveMinimum     json.RawMessage  `json:"exclusiveMinimum"`
 	Maximum              json.RawMessage  `json:"maximum"`
 	MinLength            json.RawMessage  `json:"minLength"`
 	MaxLength            json.RawMessage  `json:"maxLength"`

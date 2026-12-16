@@ -19,7 +19,7 @@ const fixture = `{
        "description": "The sender is typing.",
        "properties": {
          "name": {"type": "string", "const": "typing"},
-         "channelID": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+         "channelID": {"type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991},
          "isMarkdown": {"type": "boolean"}
        },
        "required": ["name", "channelID"], "additionalProperties": false}
@@ -30,13 +30,14 @@ const fixture = `{
          "name": {"type": "string", "const": "away"},
          "isAway": {"type": "boolean", "default": false},
          "note": {"type": "string"},
+         "action": {"type": "string", "enum": ["add", "remove"]},
          "volume": {"type": "number"}
        },
        "required": ["name"]},
       {"title": "ServerSubscribedFrame", "type": "object",
        "properties": {
          "name": {"type": "string", "const": "subscribed"},
-         "userList": {"type": "array", "items": {"type": "object",
+         "userList": {"type": "array", "maxItems": 256, "items": {"type": "object",
            "description": "A roster row.",
            "properties": {"userPageURL": {"type": "string"}, "triggerId": {"type": "string"}},
            "required": ["userPageURL"]}},
@@ -66,6 +67,7 @@ func TestGenerateFixture(t *testing.T) {
 		"newgrounds-inc/ngchat abc1234; DO NOT EDIT.",
 		"// SHA-256: ",
 		"MaxFrameBytes = 1024",
+		"Action string",
 		`ClientTypingFrameName = "typing"`,
 		"// The sender is typing.",
 		"type ClientTypingFrame struct {\n\tName       string `json:\"name\"`\n\tChannelID  int64  `json:\"channelID\"`\n\tIsMarkdown *bool  `json:\"isMarkdown,omitempty\"`\n}",
