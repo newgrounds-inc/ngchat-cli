@@ -34,8 +34,8 @@ type Command struct {
 }
 
 // CommandTable is the hand-ported copy of upstream's SLASH_COMMANDS
-// (32 rows) plus the CLI-local /who, /quit and /keys, reconciled by
-// hand against upstream commit b54377d7
+// (34 rows) plus /who, /quit and /keys, reconciled by
+// hand against upstream commit 3bb8b687
 // (src/client/app/chat/autocomplete/slash_commands.ts) under ADR
 // 0002's drift contract, extended to this table by
 // docs/internals/protocol.md. The table keeps upstream's own order
@@ -85,6 +85,8 @@ var CommandTable = []Command{
 		Description: "remove an ignored user"},
 	{Name: "/kick", Aliases: []string{"k"}, Access: AccessMod,
 		Description: "kicks a user"},
+	{Name: "/kiss", Access: AccessAll,
+		Description: "blows a kiss to chat or specific users"},
 	{Name: "/lenny", Aliases: nil, Access: AccessAll,
 		Description: "sends ( ͡° ͜ʖ ͡°) with an optional message"},
 	{Name: "/me", Aliases: nil, Access: AccessAll,
@@ -109,6 +111,8 @@ var CommandTable = []Command{
 		Description: "sends (┬─┬ノ( º _ ºノ) with an optional message"},
 	{Name: "/unban", Aliases: []string{"ub"}, Access: AccessMod,
 		Description: "unbans a user"},
+	{Name: "/yak", Aliases: []string{"sendyak"}, Access: AccessAll,
+		Description: "unleashes a yak on chat or sends one to specific users"},
 	{Name: "/yippee", Aliases: nil, Access: AccessAll,
 		Description: "sends ᕕ( ᐛ )ᕗ with an optional message"},
 	// CLI-local: /who has no upstream handler (the web client renders

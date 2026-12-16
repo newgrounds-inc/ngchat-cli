@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Slash-command completion for `/kiss`, `/yak` and its alias `/sendyak`.
 - `ctrl+z` / `ctrl+y` undo and redo edits to the draft, cursor
   included, so a message cleared by mistake comes back. A typed word
   undoes as one step, and a send starts the history over. Undo also

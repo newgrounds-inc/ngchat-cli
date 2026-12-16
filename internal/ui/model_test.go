@@ -2028,16 +2028,16 @@ func TestMentionCompletionSelfComparedSanitized(t *testing.T) {
 }
 
 // TestCommandCompletionHiddenForPlainUser: nothing in the AccessAll
-// tier starts with "/ki" (that prefix belongs to the mod-only /kick),
-// so a regular user typing "/ki" should see no list at all.
+// tier starts with "/kic" (that prefix belongs to the mod-only /kick),
+// so a regular user typing "/kic" should see no list at all.
 func TestCommandCompletionHiddenForPlainUser(t *testing.T) {
 	m := newModel()
 	m = sized(m, 80, 24)
 	m.handleEvent(client.Event{Msg: protocol.ServerAuthenticatedFrame{}})
 
-	m = typeText(m, "/ki")
+	m = typeText(m, "/kic")
 	if m.completion != nil {
-		t.Fatalf("completion for a plain user typing /ki = %+v, want none open", m.completion)
+		t.Fatalf("completion for a plain user typing /kic = %+v, want none open", m.completion)
 	}
 }
 
@@ -2065,7 +2065,7 @@ func TestCommandCompletionAuthenticatedFlagsNotSwapped(t *testing.T) {
 	}
 }
 
-// TestPromotionRefreshesOpenDraft: a promotion arriving while "/ki" is
+// TestPromotionRefreshesOpenDraft: a promotion arriving while "/kic" is
 // already typed shows /kick at once, not on the next keystroke. The e2e
 // renewal test raced on exactly this. A renewal that leaves the rank
 // alone must not rebuild the list and reset the highlight.
@@ -2074,14 +2074,14 @@ func TestPromotionRefreshesOpenDraft(t *testing.T) {
 	m = sized(m, 80, 24)
 	m.conn = &fakeConn{}
 	m.handleEvent(client.Event{Msg: protocol.ServerAuthenticatedFrame{}})
-	m = typeText(m, "/ki")
+	m = typeText(m, "/kic")
 	if m.completion != nil {
-		t.Fatalf("a regular user's /ki opened %v", candidateLabels(m))
+		t.Fatalf("a regular user's /kic opened %v", candidateLabels(m))
 	}
 
 	m.handleEvent(client.Event{Msg: protocol.ServerRevalidatedFrame{IsChatMod: true}})
 	if got, want := candidateLabels(m), []string{"/kick (k)"}; !slices.Equal(got, want) {
-		t.Fatalf("after promotion /ki shows %v, want %v", got, want)
+		t.Fatalf("after promotion /kic shows %v, want %v", got, want)
 	}
 
 	m.input.SetValue("/")
@@ -2093,7 +2093,7 @@ func TestPromotionRefreshesOpenDraft(t *testing.T) {
 	}
 }
 
-// TestCommandCompletionAcceptInsertsCanonicalNameAndSends: a mod's "/ki"
+// TestCommandCompletionAcceptInsertsCanonicalNameAndSends: a mod's "/kic"
 // completes to /kick alone (its only match), tab accepts the single
 // candidate outright with the cursor at the end of the inserted text,
 // and enter sends the canonical name trimmed, the same as any other
@@ -2105,9 +2105,9 @@ func TestCommandCompletionAcceptInsertsCanonicalNameAndSends(t *testing.T) {
 	m.conn = conn
 	m.handleEvent(client.Event{Msg: protocol.ServerAuthenticatedFrame{IsChatMod: true}})
 
-	m = typeText(m, "/ki")
+	m = typeText(m, "/kic")
 	if got, want := candidateLabels(m), []string{"/kick (k)"}; !slices.Equal(got, want) {
-		t.Fatalf("candidates for /ki as a mod = %v, want %v", got, want)
+		t.Fatalf("candidates for /kic as a mod = %v, want %v", got, want)
 	}
 	m = keyTab(m)
 	if m.completion != nil {

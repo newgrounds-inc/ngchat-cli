@@ -239,10 +239,10 @@ func TestAccessFor(t *testing.T) {
 // name is well-formed, nothing collides, and the CLI-local /who, /quit
 // and /keys made it into the table.
 func TestCommandTableSanity(t *testing.T) {
-	// 32 upstream rows plus the CLI-local /who, /quit and /keys; bump
+	// 34 upstream rows plus /who, /quit and /keys. Bump
 	// deliberately when reconciling against a new upstream commit.
-	if len(CommandTable) != 35 {
-		t.Fatalf("len(CommandTable) = %d, want 35", len(CommandTable))
+	if len(CommandTable) != 37 {
+		t.Fatalf("len(CommandTable) = %d, want 37", len(CommandTable))
 	}
 
 	names := map[string]bool{}
